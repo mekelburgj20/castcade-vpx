@@ -3062,14 +3062,17 @@ private:
    bool m_checkPruned = false;
    std::vector<std::vector<uint8_t>> m_checkBefore;
 
-   // The watched player's backglass picture, from this PC's pup ring (CastcadePup.h)
-   PupWatch m_pup;
+   // The watched player's backglass and DMD pictures, from this PC's pup and dmd rings (CastcadePup.h)
+   RingPicture m_pup;
+   RingPicture m_dmd;
+   void PicturesEnd(const char* const why);
 };
 
 MatchSession::MatchSession(Player* const player)
    : m_player(player)
    , m_play(player, false, nullptr, true)
-   , m_pup(player, [this](const std::string& s) { m_log.Info(s); }, [this](const std::string& s) { m_log.Warn(s); }, [this](const std::string& s) { Send(s); })
+   , m_pup(RingPicture::PUP, player, [this](const std::string& s) { m_log.Info(s); }, [this](const std::string& s) { m_log.Warn(s); }, [this](const std::string& s) { Send(s); })
+   , m_dmd(RingPicture::DMD, player, [this](const std::string& s) { m_log.Info(s); }, [this](const std::string& s) { m_log.Warn(s); }, [this](const std::string& s) { Send(s); })
 {
    m_log.OpenShared(m_play.m_log, "match");
    m_fileRuntime = SaveTableRuntime(player);
@@ -3144,6 +3147,7 @@ MatchSession::~MatchSession()
    if (m_wsa)
       WireShutdown();
    m_log.Info(m_pup.Summary());
+   m_log.Info(m_dmd.Summary());
    m_log.Info(Fmt("role match: %llu watch phases in this session", (unsigned long long)m_phases));
 }
 
@@ -3184,7 +3188,10 @@ void MatchSession::OnFrame()
       if (!m_watching)
          return;
       if (m_disturbed)
-         m_pup.Frame(); // the watched player's backglass: its newest picture, if the ring has a new one
+      {
+         m_pup.Frame(); // the watched player's backglass and DMD: the newest picture of each, if its ring has a new one
+         m_dmd.Frame();
+      }
       if (m_testHoldKeys && m_testKeyArmed && m_disturbed && m_testTapsShown < 3)
       {
          // (after the frame's control lines: Player reads the queue again before this session is next asked)
@@ -3201,8 +3208,10 @@ void MatchSession::OnFrame()
       m_play.OnFrame(); // this table's own watchers: its state as it was, under a stamp that stands still
       return;
    }
-   if (m_player->m_castcadeWatchPup)
-      ++m_pup.m_framesOutside; // never: the watched backglass is dropped when the watch ends (the session's summary)
+   if (m_pup.HasTexture())
+      ++m_pup.m_framesOutside; // never: the watched pictures are dropped when the watch ends (the session's summary)
+   if (m_dmd.HasTexture())
+      ++m_dmd.m_framesOutside;
    if (m_testHoldKeys && !m_testKeyDownPushed && now >= m_testKeyDownAt)
    {
       m_testKeyDownPushed = true;
@@ -3272,7 +3281,8 @@ void MatchSession::ServiceControl(const uint64_t now)
    {
       m_ctlUp = true;
       m_log.Info(Fmt("control: connected to %s:%u", m_ctlHost.c_str(), m_ctlPort));
-      m_pup.ConnectionStarted(); // the companion names its pup ring after each hello
+      m_pup.ConnectionStarted(); // the companion names its pup and dmd rings after each hello
+      m_dmd.ConnectionStarted();
       // hello <protocol> <build> <editables> <table hash> <stream port>: the table identity is the stream's own
       // (BuildHello); the port is the one this table's stream listener is bound to (0: it has none), which is what
       // the companion offers the other players
@@ -3280,11 +3290,11 @@ void MatchSession::ServiceControl(const uint64_t now)
          m_play.m_listener ? (unsigned)m_play.m_listener->Port() : 0u));
       Send("state playing"); // true whenever a control connection begins: without one this table plays
    }
-   // pup <token> and pup off name this PC's pup ring (CastcadePup.h). They are no commands: not answered, never
-   // superseding one nor superseded (the companion sends the token right after it reads a hello, so it can share a read
-   // with a watch, a play or a quit, before or after it). So every pup line of a read is applied, in its order, and taken
-   // out of the read here, before the last command is picked from what is left.
-   m_lines.erase(std::remove_if(m_lines.begin(), m_lines.end(), [this](const std::string& line) { return m_pup.Control(line); }), m_lines.end());
+   // pup <token>, dmd <token> and their "off" name this PC's pup and dmd rings (CastcadePup.h). They are no commands:
+   // not answered, never superseding one nor superseded (the companion sends the tokens right after it reads a hello,
+   // so they can share a read with a watch, a play or a quit, before or after it). So every such line of a read is
+   // applied, in its order, and taken out of the read here, before the last command is picked from what is left.
+   m_lines.erase(std::remove_if(m_lines.begin(), m_lines.end(), [this](const std::string& line) { return m_pup.Control(line) || m_dmd.Control(line); }), m_lines.end());
 
    // Of the commands read in one go only the last decides: "play" and "watch" each name the state asked for, and a
    // state that was superseded before this table could reach it is not gone through (no pause, save and restore per
@@ -3467,7 +3477,7 @@ void MatchSession::EnterWatch(const std::string& host, const uint16_t port, cons
       // with a "state watching" of its own. No "state playing" in between: this table stays away.
       m_log.Info("re-aiming the watch from " + m_watchAddr + " to " + addr);
       m_watch.reset();
-      m_pup.End("re-aimed to the next player"); // the next player's backglass from its keyframe on
+      PicturesEnd("re-aimed to the next player"); // the next player's backglass and DMD from its keyframe on
       m_watchAddr = addr;
       m_watchAsked = now;
       m_noStreamSince = now;
@@ -3786,7 +3796,11 @@ bool MatchSession::PutFileValue(const std::string& key, const uint32_t obj, cons
 void MatchSession::BeforeKeyframe(const RxFrame& kf)
 {
    const uint64_t t0 = NowUsec();
-   m_pup.Begin(); // the watched player's backglass pictures from here on (a later keyframe of the same watch changes nothing)
+   // the watched player's backglass and DMD pictures from here on (a later keyframe of the same watch changes nothing)
+   if (!m_pup.HasTexture() && !m_dmd.HasTexture())
+      m_player->m_castcadeDmdDrawsVideo = m_player->m_castcadeDmdDrawsScript = m_player->m_castcadeDmdDrawsOwn = 0;
+   m_pup.Begin();
+   m_dmd.Begin();
    if (!m_disturbed)
    {
       m_disturbed = true;
@@ -3838,6 +3852,18 @@ void MatchSession::BeforeKeyframe(const RxFrame& kf)
    m_log.Info(Fmt("keyframe pre-pass: local balls hidden, runtime state to the file's, %zu of %zu own properties not in the keyframe put to the file's value (%zu failed, %zu "
                   "with no readable value left as they are); %zu in the undo list; %.2f ms",
       puts, m_play.m_baseline.size(), failed, unreadable, m_undo.size(), (double)(NowUsec() - t0) / 1000.));
+}
+
+// The watched pictures end (the end of a watch, or a re-aim): one line says what the DMD flasher and textbox drew in it
+void MatchSession::PicturesEnd(const char* const why)
+{
+   Player* const p = m_player;
+   if (p->m_castcadeDmdDrawsVideo || p->m_castcadeDmdDrawsScript || p->m_castcadeDmdDrawsOwn)
+      m_log.Info(Fmt("DMD draws in this watch (%s): the watched DMD picture %u, the watched script DMD %u, this table's DMD texture %u", why, p->m_castcadeDmdDrawsVideo,
+         p->m_castcadeDmdDrawsScript, p->m_castcadeDmdDrawsOwn));
+   p->m_castcadeDmdDrawsVideo = p->m_castcadeDmdDrawsScript = p->m_castcadeDmdDrawsOwn = 0;
+   m_pup.End(why);
+   m_dmd.End(why);
 }
 
 void MatchSession::LeaveWatch(const char* const why, const char* const failed)
@@ -3940,7 +3966,7 @@ void MatchSession::LeaveWatch(const char* const why, const char* const failed)
    m_watching = false;
    m_player->CastcadeDropWatchDmd(); // this PC's own DMD again, the captured window included (player.h)
    m_player->m_castcadeWatchDmdFrames = 0;
-   m_pup.End(why); // this PC's own backglass again; "pup none" if the watched one was shown
+   PicturesEnd(why); // this PC's own backglass and DMD again; "pup none" / "dmd none" if the watched ones were shown
    m_player->RecomputePauseState();
    g_holdEvents = false;
    m_player->UnpauseMusic(); // UnPaused: a ROM table lets VPinMAME run again

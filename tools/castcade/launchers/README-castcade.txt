@@ -25,7 +25,10 @@ The DMD while you watch another player: if your VPX shows a DMD window in the he
 that window and drops every other DMD picture, so while you watched you saw the DMD of your own paused
 game. This build shows the other player's DMD while you watch, in one colour (the table's own DMD, as its
 script draws it), and your own DMD window again at your turn. If the other player's table sends no DMD,
-your own window stays. To keep your own window while watching, as before, add this line under [Player]:
+your own window stays. With a Castcade app that sends it (the other player's DMD window, a PinUP DMD screen,
+Virtual DMD, FlexDMD or a pygame DMD, as video), you see that window in full colour instead, on the DMD of
+the table in your headset or on your desktop, and your own again at your turn. To keep your own DMD while
+watching, as before, add this line under [Player] (it turns off both):
     CastcadeWatchDMD = 0
 
 The backglass while you watch another player: with a Castcade app that sends it (the other player's PuP

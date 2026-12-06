@@ -1,12 +1,12 @@
 // license:GPLv3+
 
-// castcade-pup-feed: a test producer of the "pup" frame ring (src/castcade/CastcadeFrameRing.h), standing in for the
-// Castcade video helper that writes the watched player's backglass picture there (castcade repo,
-// docs/design/pup-video.md §2). Writes a changing picture (a gradient that scrolls, a bar that sweeps, the frame
+// castcade-pup-feed: a test producer of the "pup" or "dmd" frame ring (src/castcade/CastcadeFrameRing.h), standing in
+// for the Castcade video helper that writes the watched player's backglass or DMD picture there (castcade repo,
+// docs/design/pup-video.md §2 and §7). Writes a changing picture (a gradient that scrolls, a bar that sweeps, the frame
 // number as a row of blocks) at a steady rate until it is told to stop. Not shipped: built beside build\Release.
 //
-//   castcade-pup-feed --token <token> [--width 1280] [--height 720] [--fps 24] [--seconds 0] [--parent <pid>]
-//                     [--gap <at s>:<length s>[:<every s>]] [--quiet]
+//   castcade-pup-feed --token <token> [--role pup|dmd] [--width 1280] [--height 720] [--fps 24] [--seconds 0]
+//                     [--parent <pid>] [--gap <at s>:<length s>[:<every s>]] [--quiet]
 //
 // --seconds 0: run until killed, or until the --parent process is gone. --gap: no frame (heartbeats only) from <at>
 // seconds after the start for <length> seconds, and again every <every> seconds if given, to see a consumer's
@@ -27,7 +27,7 @@ namespace
 
 void usage()
 {
-   std::fprintf(stderr, "usage: castcade-pup-feed --token <token> [--width 1280] [--height 720] [--fps 24] [--seconds 0] [--parent <pid>] [--gap <at>:<len>[:<every>]] [--quiet]\n");
+   std::fprintf(stderr, "usage: castcade-pup-feed --token <token> [--role pup|dmd] [--width 1280] [--height 720] [--fps 24] [--seconds 0] [--parent <pid>] [--gap <at>:<len>[:<every>]] [--quiet]\n");
 }
 
 void draw(uint8_t* const px, const uint32_t w, const uint32_t h, const uint64_t n)
@@ -67,7 +67,7 @@ void draw(uint8_t* const px, const uint32_t w, const uint32_t h, const uint64_t 
 
 int main(int argc, char** argv)
 {
-   std::string token;
+   std::string token, role = "pup";
    uint32_t width = 1280, height = 720;
    double fps = 24, seconds = 0, gapAt = -1, gapLen = 0, gapEvery = 0;
    DWORD parent = 0;
@@ -77,6 +77,7 @@ int main(int argc, char** argv)
       const std::string a = argv[i];
       const bool more = i + 1 < argc;
       if (a == "--token" && more) token = argv[++i];
+      else if (a == "--role" && more) role = argv[++i];
       else if (a == "--width" && more) width = (uint32_t)std::strtoul(argv[++i], nullptr, 10);
       else if (a == "--height" && more) height = (uint32_t)std::strtoul(argv[++i], nullptr, 10);
       else if (a == "--fps" && more) fps = std::strtod(argv[++i], nullptr);
@@ -98,13 +99,13 @@ int main(int argc, char** argv)
       else if (a == "--quiet") quiet = true;
       else { usage(); return 2; }
    }
-   if (!castcade::ringTokenValid(token) || width < 16 || height < 16 || width > 4096 || height > 4096 || fps <= 0 || fps > 240)
+   if (!castcade::ringTokenValid(token) || (role != "pup" && role != "dmd") || width < 16 || height < 16 || width > 4096 || height > 4096 || fps <= 0 || fps > 240)
    {
       usage();
       return 2;
    }
    std::string why;
-   std::unique_ptr<castcade::RingProducer> ring = castcade::RingProducer::create("pup", token, width, height, why);
+   std::unique_ptr<castcade::RingProducer> ring = castcade::RingProducer::create(role.c_str(), token, width, height, why);
    if (!ring)
    {
       std::fprintf(stderr, "castcade-pup-feed: the ring cannot be made: %s\n", why.c_str());
@@ -112,7 +113,7 @@ int main(int argc, char** argv)
    }
    HANDLE parentHandle = parent ? OpenProcess(SYNCHRONIZE, FALSE, parent) : nullptr;
    if (!quiet)
-      std::printf("castcade-pup-feed: ring pup-%s, %ux%u, %.1f fps%s (pid %lu)\n", token.c_str(), width, height, fps, ring->reused() ? ", adopted" : "", GetCurrentProcessId());
+      std::printf("castcade-pup-feed: ring %s-%s, %ux%u, %.1f fps%s (pid %lu)\n", role.c_str(), token.c_str(), width, height, fps, ring->reused() ? ", adopted" : "", GetCurrentProcessId());
    std::fflush(stdout);
    timeBeginPeriod(1);
    const int64_t start = castcade::ringNowUs();

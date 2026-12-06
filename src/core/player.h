@@ -803,6 +803,28 @@ public:
    bool m_castcadeWatchPupOn = true;
    bool m_castcadeTestWatchPup = false; // CASTCADE_TEST_WATCHPUP=1: a watch reads the ring and uploads the texture with no backglass to draw it on (desktop tests)
    void CastcadeDropWatchPup(); // back to this table's own backglass (the VR backglass gets its own sampler and layout back)
+   // Castcade (I11.5.2.5): the DMD window of the player this table watches (a PuP DMD screen, Virtual DMD, formDMD,
+   // pygame), sent as video and written by this PC's video helper into the "dmd" frame ring (castcade/CastcadePup.h).
+   // Drawn by the DMD flasher and the DMD textbox in place of both m_texdmd and m_castcadeWatchDmd, as a captured
+   // window is drawn (full colour, the _ext technique). Null whenever there is no such picture: I11.5.1 as it is.
+   // [Player] CastcadeWatchDMD = 0 keeps the stock rule for this picture too
+   BaseTexture* m_castcadeWatchDmdVideo = nullptr;
+   void CastcadeDropWatchDmdVideo();
+   // What the DMD flasher and textbox drew, counted while a watch lasts (the match session logs and resets them at
+   // each watch's end): the watched DMD picture, the watched player's script DMD (m_castcadeWatchDmd), m_texdmd
+   unsigned int m_castcadeDmdDrawsVideo = 0, m_castcadeDmdDrawsScript = 0, m_castcadeDmdDrawsOwn = 0;
+   // The DMD texture the flasher and the textbox draw now (a flasher with a DMD of its own keeps that one first)
+   BaseTexture* CastcadeDmdTexture()
+   {
+      return m_castcadeWatchDmdVideo != nullptr ? m_castcadeWatchDmdVideo : m_castcadeWatchDmd != nullptr ? m_castcadeWatchDmd : m_texdmd;
+   }
+   void CastcadeCountDmdDraw(const BaseTexture* const tex)
+   {
+      if (tex == nullptr) return;
+      if (tex == m_castcadeWatchDmdVideo) ++m_castcadeDmdDrawsVideo;
+      else if (tex == m_castcadeWatchDmd) ++m_castcadeDmdDrawsScript;
+      else if (tex == m_texdmd) ++m_castcadeDmdDrawsOwn;
+   }
 
    bool m_capPUP;
    BaseTexture *m_texPUP = nullptr;

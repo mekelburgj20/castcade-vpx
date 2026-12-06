@@ -170,7 +170,18 @@ The run fails unless every watch phase that showed the other table logged `pup f
 outside a watch. `-PupGap <at s>:<length s>[:<every s>]` gives b's feed a gap without pictures (heartbeats only; again every <every> s if given): one of 3 s or
 more must end in `pup none` (`no picture for 3 s`) and a `pup showing` again when the pictures come back.
 
-    castcade-pup-feed --token <token> [--width 1280] [--height 720] [--fps 24] [--seconds 0] [--parent <pid>] [--gap <at>:<len>[:<every>]] [--quiet]
+`-DmdFeed` does the same for the watched player's DMD window (I11.5.2.5): a dmd frame ring per match instance,
+`Local\castcade-video-dmd-cctest-dmd-<x>-<pid>`, fed by `castcade-pup-feed.exe --role dmd` at 30 fps (`-DmdSize`,
+1024x256 by default), and `dmd <token>` after each `hello`. In `swap` the first tokens share a write with a watch in
+both orders at once: b gets `pup <token>`, `watch ...`, `dmd <token>`; a gets `dmd <token>`, `watch ...`, `pup <token>`.
+Checked as the pup pictures are (`dmd frames drawn N`, `dmd showing` / `dmd none`, none outside a watch), and that
+the DMD flasher or textbox drew the watched DMD picture in every watch that showed the other table (the line `DMD draws
+in this watch`: the watched DMD picture, the watched script DMD of I11.5.1, this table's DMD texture). Without
+`-DmdFeed` the watched DMD picture must never be drawn; `-ExtraEnv @{ CASTCADE_TEST_WATCHDMD = '1' }` makes I11.5.1's
+script DMD drawn instead (its frames counted from the `whole session: N DMD frames` lines). With both, the script DMD
+is drawn only in the few frames between a watch's keyframe and the first ring picture.
+
+    castcade-pup-feed --token <token> [--role pup|dmd] [--width 1280] [--height 720] [--fps 24] [--seconds 0] [--parent <pid>] [--gap <at>:<len>[:<every>]] [--quiet]
 
 Output under `C:\code\repos\castcade-vpx-deps\run\match\<yyyyMMdd-HHmmss>-<label>\`: `match.log`, `swaps.csv` (one row
 per watch phase: the milliseconds to `state watching` and to `state playing`, the four picture differences),

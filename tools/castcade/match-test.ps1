@@ -82,6 +82,13 @@ param(
     [switch]$PupFeed,
     [string]$PupFeedExe,             # default: castcade-tools\castcade-pup-feed.exe in the build folder of -Exe
     [string]$PupGap,                 # <at s>:<length s>[:<every s>] after b's feed starts: no picture for a while (3 s or more must end in "pup none" and "pup showing" again)
+    # The watched player's DMD window (I11.5.2.5, CastcadePup.h): the same with a dmd frame ring per match instance, fed at
+    # 30 fps by castcade-pup-feed --role dmd; "dmd <token>" after each hello. Checked as the pup pictures are, and that the
+    # DMD flasher / textbox drew the watched DMD picture in every watch that showed the other table. Without -DmdFeed the
+    # watched DMD picture must never be drawn (with -ExtraEnv @{ CASTCADE_TEST_WATCHDMD = '1' } the script DMD of I11.5.1
+    # is drawn instead, and counted).
+    [switch]$DmdFeed,
+    [string]$DmdSize = '1024x256',
     [double]$MaxPictureDiff = 1.5,   # mean abs difference (0..255, 192x108) allowed between the picture before a watch and after it
     [double]$MaxSwitchFrameMs = 100,
     [string]$Label,
@@ -173,7 +180,8 @@ if ($BasePort -lt 48100 -or $BasePort + 20 -gt 48199) { Fail 'ports must stay wi
 if ($RunAs -match '^VPinballX') { Fail "-RunAs must not start with VPinballX (the installed Castcade would take the instances for games)" }
 if ($YieldTo -contains [IO.Path]::GetFileNameWithoutExtension($RunAs)) { Fail "-RunAs $RunAs is the name of another test's instances (-YieldTo)" }
 if ($Sidecar) { foreach ($p in @($Sidecar, $HookLib)) { if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { Fail "missing file: $p" } } }
-if ($PupFeed) {
+if ($PupFeed -or $DmdFeed) {
+    if ($DmdSize -notmatch '^(\d+)x(\d+)$') { Fail "-DmdSize must be <w>x<h>" }
     if (-not $PupFeedExe) { $PupFeedExe = Join-Path (Split-Path -Parent (Split-Path -Parent $Exe)) 'castcade-tools\castcade-pup-feed.exe' }
     if (-not (Test-Path -LiteralPath $PupFeedExe -PathType Leaf)) { Fail "missing file: $PupFeedExe (-PupFeed; it is built by build.ps1)" }
     if ($PupGap -and $PupGap -notmatch '^\d+(\.\d+)?:\d+(\.\d+)?(:\d+(\.\d+)?)?$') { Fail "-PupGap must be <at s>:<length s>[:<every s>]" }
@@ -204,7 +212,8 @@ foreach ($n in $Names) {
         Dir = (Join-Path $Run $n); Ini = (Join-Path $Run "$n.ini");
         Proc = $null; Pid = 0; Win = $null; WinAt = $null; Launched = $null; Exit = $null; Killed = $false; Seen = @{};
         Listener = $null; Client = $null; Stream0 = $null; Buf = ''; Lines = (New-Object System.Collections.Generic.List[object]); Hello = $null; State = $null;
-        PupToken = $(if ($PupFeed -and $n -ne 'w') { "cctest-pup-$n-$PID" } else { $null }); Feed = $null; HelloCount = 0 }
+        PupToken = $(if ($PupFeed -and $n -ne 'w') { "cctest-pup-$n-$PID" } else { $null }); Feed = $null; HelloCount = 0;
+        DmdToken = $(if ($DmdFeed -and $n -ne 'w') { "cctest-dmd-$n-$PID" } else { $null }); DmdFeedProc = $null }
 }
 $DeadPort = $BasePort + 19   # nothing ever listens here
 foreach ($n in $Names) {
@@ -482,7 +491,10 @@ function Poll-Control($inst) {
             $inst.Hello = $line
             # as the companion does after each hello; in the swap scenario the first connection's token goes out in the same
             # write as a watch instead (below): a pup line must be applied whatever command shares its read
-            if ($inst.PupToken -and ($Scenario -ne 'swap' -or $inst.HelloCount -gt 0)) { Send-Control $inst "pup $($inst.PupToken)" }
+            if ($Scenario -ne 'swap' -or $inst.HelloCount -gt 0) {
+                $tl = @(); if ($inst.PupToken) { $tl += "pup $($inst.PupToken)" }; if ($inst.DmdToken) { $tl += "dmd $($inst.DmdToken)" }
+                if ($tl.Count) { Send-Control $inst ($tl -join "`n") }
+            }
             $inst.HelloCount++
         }
         elseif ($line -like 'state *') { $inst.State = $line }
@@ -609,6 +621,13 @@ try {
             $pidRecords.Add([pscustomobject]@{ name = "pupfeed-$n"; pid = $x.Feed.Id; start = $x.Feed.StartTime.ToString('o') })
             Log "${n}: pup ring $($x.PupToken) fed by $(Split-Path -Leaf $PupFeedExe) PID $($x.Feed.Id), 1280x720 at 24 fps$(if ($PupGap -and $n -eq 'b') { ", no picture at $PupGap" })"
         }
+        if ($x.DmdToken) {
+            $dw, $dh = $DmdSize -split 'x'
+            $fa = @('--role', 'dmd', '--token', $x.DmdToken, '--width', $dw, '--height', $dh, '--fps', '30', '--parent', "$PID", '--quiet')
+            $x.DmdFeedProc = Start-Process -FilePath $PupFeedExe -ArgumentList $fa -PassThru -WindowStyle Hidden
+            $pidRecords.Add([pscustomobject]@{ name = "dmdfeed-$n"; pid = $x.DmdFeedProc.Id; start = $x.DmdFeedProc.StartTime.ToString('o') })
+            Log "${n}: dmd ring $($x.DmdToken) fed by $(Split-Path -Leaf $PupFeedExe) PID $($x.DmdFeedProc.Id), $DmdSize at 30 fps"
+        }
     }
     # one after the other: two instances loading at once take longer than twice one
     foreach ($n in $Names) {
@@ -641,8 +660,10 @@ try {
             $up = $I.a; $wt = $I.b; $kept = @{}
             $y0 = Shot $wt 'before0'; Pump 0.12; $y1 = Shot $wt 'before'
             # -PupFeed: the watcher's pup token in the same write as this watch, before it (rule 15 counts only play, watch, quit)
-            $x = Ask $wt $(if ($wt.PupToken) { "pup $($wt.PupToken)`nwatch 127.0.0.1:$($up.Stream)" } else { "watch 127.0.0.1:$($up.Stream)" }) '^state (watching|failed .*)$' 8
-            if ($wt.PupToken) { Pump 0.3; if (@($wt.Lines | Where-Object { $_.line -like 'state *' }).Count -ne 2) { $notes.Add("pup: $($wt.Name) answered 'pup <token>' + 'watch' in one write with other than one state line") } }
+            # -DmdFeed: its dmd token after the watch in that write
+            $first = @(); if ($wt.PupToken) { $first += "pup $($wt.PupToken)" }; $first += "watch 127.0.0.1:$($up.Stream)"; if ($wt.DmdToken) { $first += "dmd $($wt.DmdToken)" }
+            $x = Ask $wt ($first -join "`n") '^state (watching|failed .*)$' 8
+            if ($first.Count -gt 1) { Pump 0.3; if (@($wt.Lines | Where-Object { $_.line -like 'state *' }).Count -ne 2) { $notes.Add("pup/dmd: $($wt.Name) answered '$($first -join ' + ')' in one write with other than one state line") } }
             if (-not $x -or $x.line -ne 'state watching') { throw "the first watch ($($wt.Name) of $($up.Name)) was answered '$($x.line)'" }
             Drop @($y0); $kept[$wt.Name] = $y1
             Pump $WatchSeconds
@@ -657,7 +678,9 @@ try {
                 $row.t_watch = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss.fff'); $row.t_play = $row.t_watch
                 $watchCmd = "watch 127.0.0.1:$($X.Stream)"
                 # -PupFeed: the first swap's new watcher has not been told its pup token yet: it follows the watch in the same write
-                $watchSend = if ($s -eq 1 -and $Y.PupToken) { "$watchCmd`npup $($Y.PupToken)" } else { $watchCmd }
+                # (-DmdFeed: and its dmd token before the watch)
+                $watchSend = $watchCmd
+                if ($s -eq 1) { if ($Y.DmdToken) { $watchSend = "dmd $($Y.DmdToken)`n$watchSend" }; if ($Y.PupToken) { $watchSend = "$watchSend`npup $($Y.PupToken)" } }
                 if ($mode -eq 1) { $tw = $SW.Elapsed.TotalSeconds; Send-Control $Y $watchSend; Pump 0.15; $tp = $SW.Elapsed.TotalSeconds; Send-Control $X 'play' }
                 elseif ($mode -eq 2) { $tp = $SW.Elapsed.TotalSeconds; Send-Control $X 'play'; Pump 0.15; $tw = $SW.Elapsed.TotalSeconds; Send-Control $Y $watchSend }
                 else { $tp = $SW.Elapsed.TotalSeconds; $tw = $tp; Send-Control $Y $watchSend; Send-Control $X 'play' }
@@ -1039,7 +1062,8 @@ try {
             Log ("{0} PID {1} exited, code {2}{3}" -f $n, $x.Pid, $x.Exit, $(if ($x.Killed) { ' (killed by me)' } else { '' }))
         }
         foreach ($n in $Names) { $x = $I[$n]; try { if ($x.Client) { $x.Client.Close() }; if ($x.Listener) { $x.Listener.Stop() } } catch {} }
-        foreach ($n in $Names) { $x = $I[$n]; if ($x.Feed -and -not $x.Feed.HasExited) { try { Stop-Process -Id $x.Feed.Id -Force; [void]$x.Feed.WaitForExit(5000) } catch { Log "pup feed of $n did not stop: $_" } } }
+        foreach ($n in $Names) { $x = $I[$n]; if ($x.Feed -and -not $x.Feed.HasExited) { try { Stop-Process -Id $x.Feed.Id -Force; [void]$x.Feed.WaitForExit(5000) } catch { Log "pup feed of $n did not stop: $_" } }
+            if ($x.DmdFeedProc -and -not $x.DmdFeedProc.HasExited) { try { Stop-Process -Id $x.DmdFeedProc.Id -Force; [void]$x.DmdFeedProc.WaitForExit(5000) } catch { Log "dmd feed of $n did not stop: $_" } } }
     } catch { $cleanOk = $false; Log "cleanup error: $_" }
     try { $regOk = Restore-Reg $regBefore } catch { $regOk = $false; Log "registry restore error: $_" }
     try { $bamOk = Restore-Bam } catch { $bamOk = $false; Log "BAM restore error: $_" }
@@ -1087,7 +1111,9 @@ foreach ($n in $Names) {
         began_music_playing = 0; began_music_silent = 0; music_kept_playing = 0; music_kept_silent = 0; music_lost = 0; events_before_keyframe = 0; events_while_shown = 0; options_passed = 0;
         holdkeys = [ordered]@{ ok_hold_only = 0; ok_shown = 0; not_armed = 0; wrong = 0; taps_hold = 0; taps_shown = 0; keyups_told = 0; leaked = 0 };
         deep_runs = 0; deep_parts = 0; deep_differ = 0; no_pause_handler = $false; paused_after_return = 0; journal = $null; first_bad = (New-Object System.Collections.Generic.List[string]);
-        pup = [ordered]@{ drawn = (New-Object System.Collections.Generic.List[int]); zero = 0; stalls = 0; outside = $null; showing = 0; none = 0; pup_lines_sent = 0; summary = $null } }
+        pup = [ordered]@{ drawn = (New-Object System.Collections.Generic.List[int]); zero = 0; stalls = 0; outside = $null; showing = 0; none = 0; pup_lines_sent = 0; summary = $null };
+        dmd = [ordered]@{ drawn = (New-Object System.Collections.Generic.List[int]); zero = 0; stalls = 0; outside = $null; showing = 0; none = 0; pup_lines_sent = 0; summary = $null;
+            draws = (New-Object System.Collections.Generic.List[object]); script_frames = 0; script_sessions = 0 } }
     $cl = Join-Path $x.Dir 'castcade.log'
     $balls = New-Object System.Collections.Generic.List[object]; $lastBallT = 0
     if (Test-Path -LiteralPath $cl) {
@@ -1133,9 +1159,12 @@ foreach ($n in $Names) {
                 $a.put_back += [int]$Matches[3]; $a.undo_max = [math]::Max($a.undo_max, [int]$Matches[4]); $a.put_back_own_value += [int]$Matches[5]; $a.put_back_failed += [int]$Matches[6]; $a.put_back_lost += [int]$Matches[7]
                 if ($Matches[9] -eq 'identical') { $a.physics_identical++ } else { $a.physics_different++ }
                 $a.keys_passed += [int]$Matches[11]; $a.leave_ms_max = [math]::Max($a.leave_ms_max, [double]$Matches[12]); $s = Stamp $line; if ($s) { $a.switch_times.Add($s) } }
-            elseif ($line -match 'pup frames drawn (\d+) in this watch') { $a.pup.drawn.Add([int]$Matches[1]); if ([int]$Matches[1] -eq 0) { $a.pup.zero++ } }
-            elseif ($line -match 'is no longer shown \(no picture for 3 s\)') { $a.pup.stalls++ }
-            elseif ($line -match '(pup: \d+ of \d+ watches showed .*outside a watch: (\d+))$') { $a.pup.summary = $Matches[1]; $a.pup.outside = [int]$Matches[2] }
+            elseif ($line -match '(pup|dmd) frames drawn (\d+) in this watch') { $r = $a[$Matches[1]]; $r.drawn.Add([int]$Matches[2]); if ([int]$Matches[2] -eq 0) { $r.zero++ } }
+            elseif ($line -match '(pup|dmd): the watched .* is no longer shown \(no picture for 3 s\)') { $a[$Matches[1]].stalls++ }
+            elseif ($line -match '((pup|dmd): \d+ of \d+ watches showed .*outside a watch: (\d+))$') { $a[$Matches[2]].summary = $Matches[1]; $a[$Matches[2]].outside = [int]$Matches[3] }
+            elseif ($line -match 'DMD draws in this watch \(.*\): the watched DMD picture (\d+), the watched script DMD (\d+), this table''s DMD texture (\d+)') {
+                $a.dmd.draws.Add([pscustomobject]@{ video = [int]$Matches[1]; script = [int]$Matches[2]; own = [int]$Matches[3] }) }
+            elseif ($line -match 'whole session: (\d+) DMD frames of the watched player were shown') { $a.dmd.script_frames += [int]$Matches[1]; $a.dmd.script_sessions++ }
             elseif ($line -match 'held: this table is not playing yet') { $a.held++ }
             elseif ($line -match 'served after ([\d.]+) ms on hold') { $a.held_served++; $a.held_ms_max = [math]::Max($a.held_ms_max, [double]$Matches[1]) }
             elseif ($line -match 'closed: held 10 s') { $a.held_closed++ }
@@ -1168,9 +1197,9 @@ foreach ($n in $Names) {
             foreach ($st in $a.switch_times) { $d = ($at - $st).TotalSeconds; if ($d -ge -0.3 -and $d -le 1.0) { $a.switch_frame_max_ms = [math]::Max($a.switch_frame_max_ms, $ms); if ($ms -ge $MaxSwitchFrameMs) { $a.switch_frames_over++; if ($a.first_bad.Count -lt 16) { $a.first_bad.Add($(if ($line.Length -gt 300) { $line.Substring(0, 300) } else { $line })) } }; break } }
         }
     }
-    foreach ($l in $x.Lines) { if ($l.line -match '^pup showing \d+x\d+$') { $a.pup.showing++ } elseif ($l.line -eq 'pup none') { $a.pup.none++ } }
+    foreach ($l in $x.Lines) { if ($l.line -match '^(pup|dmd) showing \d+x\d+$') { $a[$Matches[1]].showing++ } elseif ($l.line -match '^(pup|dmd) none$') { $a[$Matches[1]].none++ } }
     $cf = Join-Path $Run "control-$n.log"
-    if (Test-Path -LiteralPath $cf) { $a.pup.pup_lines_sent = @(Select-String -LiteralPath $cf -Pattern '^\S+ > pup ' -ErrorAction SilentlyContinue).Count }
+    if (Test-Path -LiteralPath $cf) { foreach ($r in 'pup', 'dmd') { $a[$r].pup_lines_sent = @(Select-String -LiteralPath $cf -Pattern "(^\S+ > |^)$r cctest-" -ErrorAction SilentlyContinue).Count } }
     $Ana[$n] = $a
 }
 
@@ -1215,22 +1244,33 @@ foreach ($n in $Names) {
         if ($a.music_lost -or ($a.began_music_playing -ne $a.music_kept_playing)) { $problems.Add("${n}: music playing when a watch began $($a.began_music_playing) times, playing again after it $($a.music_kept_playing) times, lost $($a.music_lost)") }
         if ($Check -and $a.deep_differ) { $problems.Add("${n}: the internal state differed after $($a.deep_differ) part comparisons") }
         if ($Check -and $a.deep_runs -ne $a.phases) { $problems.Add("${n}: the internal state was compared $($a.deep_runs) times for $($a.phases) watch phases") }
-        if ($x.PupToken) {
-            $pp = $a.pup
-            Log ("   pup (-PupFeed): 'pup <token>' sent {0} times; watches that logged their pictures {1}, frames drawn a watch: {2}; watches with none {3}; 'pup showing' {4}, 'pup none' {5}; stopped for 3 s {6}" -f $pp.pup_lines_sent, $pp.drawn.Count, (Stats $pp.drawn), $pp.zero, $pp.showing, $pp.none, $pp.stalls)
-            Log ("   {0}" -f $(if ($pp.summary) { $pp.summary } else { 'NO pup summary line in castcade.log' }))
-            if ($pp.drawn.Count -ne $a.touched) { $problems.Add("${n}: $($pp.drawn.Count) watches logged pup pictures, $($a.touched) showed the other table") }
-            if ($pp.zero) { $problems.Add("${n}: $($pp.zero) watches drew no pup picture") }
+        foreach ($role in 'pup', 'dmd') {
+            $tok = if ($role -eq 'pup') { $x.PupToken } else { $x.DmdToken }
+            if (-not $tok) { continue }
+            $pp = $a[$role]; $what = if ($role -eq 'pup') { 'backglass' } else { 'DMD' }
+            Log ("   {7} (-{8}Feed): '{7} <token>' sent {0} times; watches that logged their pictures {1}, frames drawn a watch: {2}; watches with none {3}; '{7} showing' {4}, '{7} none' {5}; stopped for 3 s {6}" -f $pp.pup_lines_sent, $pp.drawn.Count, (Stats $pp.drawn), $pp.zero, $pp.showing, $pp.none, $pp.stalls, $role, $(if ($role -eq 'pup') { 'Pup' } else { 'Dmd' }))
+            Log ("   {0}" -f $(if ($pp.summary) { $pp.summary } else { "NO $role summary line in castcade.log" }))
+            if ($pp.drawn.Count -ne $a.touched) { $problems.Add("${n}: $($pp.drawn.Count) watches logged $role pictures, $($a.touched) showed the other table") }
+            if ($pp.zero) { $problems.Add("${n}: $($pp.zero) watches drew no $role picture") }
             if ($Scenario -eq 'swap') {
-                $order = if ($n -eq 'b') { "'pup <token>' then 'watch'" } else { "'watch' then 'pup <token>'" }
-                Log ("   its first watch came with {0} in one write: {1} pictures drawn in it; 'pup <token>' after a hello sent {2} times" -f $order, $(if ($pp.drawn.Count) { $pp.drawn[0] } else { 'no' }), $pp.pup_lines_sent)
-                if (-not $pp.drawn.Count -or $pp.drawn[0] -lt 1) { $problems.Add("${n}: the pup line written with a watch ($order) was not applied") }
+                $order = if (($n -eq 'b') -eq ($role -eq 'pup')) { "'$role <token>' then 'watch'" } else { "'watch' then '$role <token>'" }
+                Log ("   its first watch came with {0} in one write: {1} pictures drawn in it; '{3} <token>' sent {2} times in all" -f $order, $(if ($pp.drawn.Count) { $pp.drawn[0] } else { 'no' }), $pp.pup_lines_sent, $role)
+                if (-not $pp.drawn.Count -or $pp.drawn[0] -lt 1) { $problems.Add("${n}: the $role line written with a watch ($order) was not applied") }
             }
-            if ($pp.showing -lt $a.touched -or $pp.none -ne $pp.showing) { $problems.Add("${n}: 'pup showing' $($pp.showing), 'pup none' $($pp.none) for $($a.touched) watches that showed the other table") }
-            if ($null -eq $pp.outside -or $pp.outside -ne 0) { $problems.Add("${n}: frames with a watched backglass outside a watch: $($pp.outside)") }
-            if ($PupGap -and $n -eq 'b' -and $pp.stalls -lt 1) { $problems.Add("b: -PupGap $PupGap gave no 'no picture for 3 s'") }
-            if ($PupGap -and $n -eq 'b') { Log ("   b's feed had gaps (-PupGap {0}): the pictures stopped for 3 s {1} times, and 'pup showing' came again {2} times" -f $PupGap, $pp.stalls, ($pp.showing - $a.touched)) }
+            if ($pp.showing -lt $a.touched -or $pp.none -ne $pp.showing) { $problems.Add("${n}: '$role showing' $($pp.showing), '$role none' $($pp.none) for $($a.touched) watches that showed the other table") }
+            if ($null -eq $pp.outside -or $pp.outside -ne 0) { $problems.Add("${n}: frames with a watched $what outside a watch: $($pp.outside)") }
+            if ($role -eq 'pup' -and $PupGap -and $n -eq 'b' -and $pp.stalls -lt 1) { $problems.Add("b: -PupGap $PupGap gave no 'no picture for 3 s'") }
+            if ($role -eq 'pup' -and $PupGap -and $n -eq 'b') { Log ("   b's feed had gaps (-PupGap {0}): the pictures stopped for 3 s {1} times, and 'pup showing' came again {2} times" -f $PupGap, $pp.stalls, ($pp.showing - $a.touched)) }
         }
+        # What the DMD flasher and textbox drew in each watch (CastcadeStream.cpp "DMD draws in this watch")
+        $dd = $a.dmd.draws
+        if ($dd.Count -or $a.dmd.script_sessions) {
+            Log ("   DMD draws, a watch: the watched DMD picture {0}; the watched script DMD {1}; this table's DMD texture {2}; watches that logged them {3}; I11.5.1 script DMD frames shown in all {4} ({5} watch sessions)" -f (Stats ($dd | ForEach-Object video)), (Stats ($dd | ForEach-Object script)), (Stats ($dd | ForEach-Object own)), $dd.Count, $a.dmd.script_frames, $a.dmd.script_sessions)
+        }
+        if ($x.DmdToken) {
+            $noVideo = @($dd | Where-Object { $_.video -lt 1 }).Count
+            if ($dd.Count -lt $a.touched -or $noVideo) { $problems.Add("${n}: $($dd.Count) watches logged DMD draws for $($a.touched) that showed the other table, $noVideo of them without the watched DMD picture") }
+        } elseif (@($dd | Where-Object { $_.video -gt 0 }).Count) { $problems.Add("${n}: the watched DMD picture was drawn with no dmd ring") }
         Log ("   longest: entering {0} ms, keyframe pre-pass {1} ms, leaving {2} ms; key events passed on at returns {3}" -f $a.enter_ms_max, $a.prepass_ms_max, $a.leave_ms_max, $a.keys_passed)
         Log ("   watchers that reached it while it was not playing: held {0}, served once it played {1} (longest hold {2} ms), closed after 10 s {3}" -f $a.held, $a.held_served, $a.held_ms_max, $a.held_closed)
         Log ("   balls put in play on its game clock: {0}, of which {1} after its first watch phase; watch phases that began with a ball of its own in motion: {2}" -f $a.ball_episodes, $a.ball_episodes_after_first_watch, $a.entered_with_moving_ball)

@@ -894,6 +894,7 @@ void Player::OnClose()
    m_dmd = int2(0,0);
    CastcadeDropWatchDmd(); // Castcade: player.h
    CastcadeDropWatchPup();
+   CastcadeDropWatchDmdVideo();
    if (m_texdmd)
    {
       m_pin3d.m_pd3dPrimaryDevice->DMDShader->SetTextureNull(SHADER_tex_dmd);
@@ -4433,6 +4434,16 @@ void Player::CastcadeDropWatchPup()
    m_pin3d.m_pd3dPrimaryDevice->m_texMan.UnloadTexture(m_castcadeWatchPup);
    delete m_castcadeWatchPup;
    m_castcadeWatchPup = nullptr;
+}
+
+void Player::CastcadeDropWatchDmdVideo()
+{
+   if (!m_castcadeWatchDmdVideo)
+      return;
+   m_pin3d.m_pd3dPrimaryDevice->DMDShader->SetTextureNull(SHADER_tex_dmd);
+   m_pin3d.m_pd3dPrimaryDevice->m_texMan.UnloadTexture(m_castcadeWatchDmdVideo);
+   delete m_castcadeWatchDmdVideo;
+   m_castcadeWatchDmdVideo = nullptr;
 }
 
 bool Player::FinishFrame()

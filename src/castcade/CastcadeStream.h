@@ -57,12 +57,14 @@
 //                               name states that were superseded before this table could reach them). Any other
 //                               line, an empty one too, is ignored: no answer, and a watch goes on (a newer
 //                               companion may say more than this build knows).
-//                               The watched player's backglass (CastcadePup.h): the companion says pup <token> after
-//                               each hello (this PC's pup frame ring is Local\castcade-video-pup-<token>) or pup off;
-//                               this VPX says pup showing <w>x<h> when a watch first draws that player's backglass,
-//                               and pup none when a watch that drew one ends or its pictures stop for 3 s. These are
-//                               no commands: never answered with a state line, never superseding one nor superseded;
-//                               every pup line of a read is applied, whatever command comes before or after it.
+//                               The watched player's backglass and DMD (CastcadePup.h): the companion says pup <token>
+//                               and dmd <token> after each hello (this PC's frame rings Local\castcade-video-pup-<token>
+//                               and Local\castcade-video-dmd-<token>), or pup off / dmd off; this VPX says pup showing
+//                               <w>x<h> / dmd showing <w>x<h> when a watch first draws that player's picture, and
+//                               pup none / dmd none when a watch that drew one ends or its pictures stop for 3 s. These
+//                               are no commands: never answered with a state line, never superseding one nor
+//                               superseded; every pup and dmd line of a read is applied, whatever command comes before
+//                               or after it.
 //                             A control connection that ends brings the own table back.
 //                             From the watch command until the other player's keyframe the own table is paused as
 //                             VPX pauses one (nothing moves, the clock stands, no event is due); a watch that ends

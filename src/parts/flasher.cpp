@@ -1216,8 +1216,8 @@ void Flasher::Render(const unsigned int renderMask)
       return;
    
    // Don't render DMD if DMD connection not set
-   // Castcade: the watched player's DMD comes before this PC's own or captured one (player.h)
-   BaseTexture *texdmd = m_texdmd != nullptr ? m_texdmd : (g_pplayer->m_castcadeWatchDmd != nullptr ? g_pplayer->m_castcadeWatchDmd : g_pplayer->m_texdmd);
+   // Castcade: the watched player's DMD window, then their script DMD, come before this PC's own or captured one (player.h)
+   BaseTexture *texdmd = m_texdmd != nullptr ? m_texdmd : g_pplayer->CastcadeDmdTexture();
    if (m_d.m_isDMD && !texdmd)
       return;
 
@@ -1316,8 +1316,11 @@ void Flasher::Render(const unsigned int renderMask)
       m_rd->DMDShader->SetVector(SHADER_vRes_Alpha_time, &r);
 
       // If we're capturing Freezy DMD switch to ext technique to avoid incorrect colorization
-      if (HasDMDCapture() && texdmd != g_pplayer->m_castcadeWatchDmd) // Castcade: the watched player's DMD is script pixels, not a captured window
+      // Castcade: the watched player's script DMD is script pixels, not a captured window; their DMD window's picture is
+      // drawn as a captured window is
+      if ((HasDMDCapture() && texdmd != g_pplayer->m_castcadeWatchDmd) || (texdmd != nullptr && texdmd == g_pplayer->m_castcadeWatchDmdVideo))
          m_rd->DMDShader->SetTechnique(SHADER_TECHNIQUE_basic_DMD_world_ext);
+      g_pplayer->CastcadeCountDmdDraw(texdmd);
 
       if (texdmd != nullptr)
          m_rd->DMDShader->SetTexture(SHADER_tex_dmd, texdmd, SF_NONE, SA_CLAMP, SA_CLAMP);
