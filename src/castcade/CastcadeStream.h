@@ -57,6 +57,12 @@
 //                               name states that were superseded before this table could reach them). Any other
 //                               line, an empty one too, is ignored: no answer, and a watch goes on (a newer
 //                               companion may say more than this build knows).
+//                               The watched player's backglass (CastcadePup.h): the companion says pup <token> after
+//                               each hello (this PC's pup frame ring is Local\castcade-video-pup-<token>) or pup off;
+//                               this VPX says pup showing <w>x<h> when a watch first draws that player's backglass,
+//                               and pup none when a watch that drew one ends or its pictures stop for 3 s. These are
+//                               no commands: never answered with a state line, never superseding one nor superseded;
+//                               every pup line of a read is applied, whatever command comes before or after it.
 //                             A control connection that ends brings the own table back.
 //                             From the watch command until the other player's keyframe the own table is paused as
 //                             VPX pauses one (nothing moves, the clock stands, no event is due); a watch that ends
@@ -97,6 +103,8 @@
 // number of properties a stream may put, so that a real stream passes it (state failed overflow);
 // CASTCADE_TEST_WATCHDMD=1 sends a watched player's DMD frames to the texture a watcher with a captured DMD window
 // uses for them (Player::ScriptDmdTexture), with no capture running: the desktop test of that path;
+// CASTCADE_TEST_WATCHPUP=1 reads the pup ring in every watch and uploads the watched player's backglass to its texture
+// with nothing to draw it on (no VR backglass on the desktop): the desktop test of that path (CastcadePup.h);
 // CASTCADE_TEST_MUSIC=<file> calls the table's PlayMusic with that file 5 s into the session;
 // CASTCADE_TEST_OPTIONEVENT=1 fires the tweak menu's "table option changed" event once in every watch phase, after
 // the keyframe; CASTCADE_TEST_HOLDKEYS=1 puts key events of F13 and F14 into the key queue around every watch phase

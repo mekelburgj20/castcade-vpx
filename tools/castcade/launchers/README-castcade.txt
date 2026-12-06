@@ -28,6 +28,13 @@ script draws it), and your own DMD window again at your turn. If the other playe
 your own window stays. To keep your own window while watching, as before, add this line under [Player]:
     CastcadeWatchDMD = 0
 
+The backglass while you watch another player: with a Castcade app that sends it (the other player's PuP
+backglass screen or B2S backglass, as video), the backglass in your headset shows the other player's
+backglass while you watch, and yours again at your turn, whether or not your VPX captures your own
+(CapturePUP). Without it, or when the other player has no backglass window, your own stays. To keep your
+own while watching, add this line under [Player]:
+    CastcadeWatchPUP = 0
+
 Install
 -------
 Copy everything in this folder next to your existing VPinballX_GL64.exe (the Panasony 10.8.0 build).

@@ -213,9 +213,9 @@ BackGlass::BackGlass(RenderDevice* const pd3dDevice, Texture * backgroundFallbac
    g_pplayer->m_ptable->get_Width(&tableWidth);
    g_pplayer->m_ptable->get_GlassHeight(&glassHeight);
    if (m_backglass_width>0 && m_backglass_height>0)
-      m_pd3dDevice->DMDShader->SetVector(SHADER_backBoxSize, tableWidth * (0.5f - m_backglass_scale / 2.0f), glassHeight, m_backglass_scale * tableWidth, m_backglass_scale * tableWidth * (float)m_backglass_height / (float)m_backglass_width);
+      SetBox(tableWidth * (0.5f - m_backglass_scale / 2.0f), glassHeight, m_backglass_scale * tableWidth, m_backglass_scale * tableWidth * (float)m_backglass_height / (float)m_backglass_width);
    else
-      m_pd3dDevice->DMDShader->SetVector(SHADER_backBoxSize, tableWidth * (0.5f - m_backglass_scale / 2.0f), glassHeight, m_backglass_scale * tableWidth, m_backglass_scale * tableWidth * (float)(9.0 / 16.0));
+      SetBox(tableWidth * (0.5f - m_backglass_scale / 2.0f), glassHeight, m_backglass_scale * tableWidth, m_backglass_scale * tableWidth * (float)(9.0 / 16.0));
    if (m_backglass_dmd_width > 0 && m_backglass_dmd_height > 0 && m_backglass_width > 0 && m_backglass_height > 0) {
       m_dmd_width = (float)m_backglass_dmd_width / (float)m_backglass_width;
       m_dmd_height = (float)m_backglass_dmd_height / (float)m_backglass_height;
@@ -230,13 +230,45 @@ BackGlass::~BackGlass()
    delete m_loaded_image;
 }
 
+// Castcade: every backBoxSize this backglass sets goes through here, so that the one before a watch can be put back
+void BackGlass::SetBox(const float x, const float y, const float z, const float w)
+{
+   m_box[0] = x, m_box[1] = y, m_box[2] = z, m_box[3] = w;
+   m_pd3dDevice->DMDShader->SetVector(SHADER_backBoxSize, x, y, z, w);
+}
+
+void BackGlass::CastcadeWatchEnded()
+{
+   if (!m_castcadeSavedSet)
+      return;
+   m_castcadeSavedSet = false;
+   m_backgroundTexture = m_castcadeSaved.backgroundTexture;
+   m_backglass_width = m_castcadeSaved.backglass_width;
+   m_backglass_height = m_castcadeSaved.backglass_height;
+   m_dmd_width = m_castcadeSaved.dmd_width;
+   m_dmd_height = m_castcadeSaved.dmd_height;
+   m_dmd = m_castcadeSaved.dmd;
+   SetBox(m_castcadeSaved.box[0], m_castcadeSaved.box[1], m_castcadeSaved.box[2], m_castcadeSaved.box[3]);
+}
+
 void BackGlass::Render()
 {
-   if (g_pplayer->m_texPUP)
+   // Castcade (backGlass.h): the watched player's backglass is drawn as a captured one would be, in place of this PC's
+   // capture, or of the table's directb2s image when this PC captures nothing
+   BaseTexture* const watched = g_pplayer->m_castcadeWatchPup;
+   if (watched && !m_castcadeSavedSet)
    {
-      m_backgroundTexture = m_pd3dDevice->m_texMan.LoadTexture(g_pplayer->m_texPUP, SF_TRILINEAR, SA_CLAMP, SA_CLAMP, false);
-      m_backglass_width = g_pplayer->m_texPUP->width();
-      m_backglass_height = g_pplayer->m_texPUP->height();
+      m_castcadeSavedSet = true;
+      m_castcadeSaved = { m_backgroundTexture, m_backglass_width, m_backglass_height, m_dmd_width, m_dmd_height, m_dmd, { m_box[0], m_box[1], m_box[2], m_box[3] } };
+   }
+   else if (!watched && m_castcadeSavedSet)
+      CastcadeWatchEnded();
+   BaseTexture* const captured = watched ? watched : g_pplayer->m_texPUP;
+   if (captured)
+   {
+      m_backgroundTexture = m_pd3dDevice->m_texMan.LoadTexture(captured, SF_TRILINEAR, SA_CLAMP, SA_CLAMP, false);
+      m_backglass_width = captured->width();
+      m_backglass_height = captured->height();
       float tableWidth, glassHeight;
       g_pplayer->m_ptable->get_Width(&tableWidth);
       g_pplayer->m_ptable->get_GlassHeight(&glassHeight);
@@ -248,7 +280,7 @@ void BackGlass::Render()
          const int dmdheightextra = (int)(tableWidth * .05f);
          glassHeight += (float)(dmdheightoff + dmdheightextra);
 
-         m_pd3dDevice->DMDShader->SetVector(SHADER_backBoxSize, tableWidth * (0.5f - m_backglass_scale / 2.0f), glassHeight, m_backglass_scale * tableWidth, m_backglass_scale * tableWidth * (float)(9.0 / 16.0));
+         SetBox(tableWidth * (0.5f - m_backglass_scale / 2.0f), glassHeight, m_backglass_scale * tableWidth, m_backglass_scale * tableWidth * (float)(9.0 / 16.0));
 
          // We lost the grill, so make a nice big DMD.
          m_dmd_width = 0.8f;
@@ -257,7 +289,7 @@ void BackGlass::Render()
          m_dmd.y = (float)(-dmdheightoff + dmdheightextra / 2);
       }
       else
-         m_pd3dDevice->DMDShader->SetVector(SHADER_backBoxSize, tableWidth * (0.5f - m_backglass_scale / 2.0f), glassHeight, m_backglass_scale * tableWidth, m_backglass_scale * tableWidth * (float)(3.0 / 4.0));
+         SetBox(tableWidth * (0.5f - m_backglass_scale / 2.0f), glassHeight, m_backglass_scale * tableWidth, m_backglass_scale * tableWidth * (float)(3.0 / 4.0));
    }
 
    if (m_backgroundTexture)

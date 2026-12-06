@@ -794,6 +794,15 @@ public:
    unsigned int m_castcadeWatchDmdFrames = 0; // frames written to it since the count was last taken (the watch session's log)
    BaseTexture** ScriptDmdTexture(); // where a script DMD frame goes now; null: it is dropped (the stock rule under a capture)
    void CastcadeDropWatchDmd(); // back to this table's own DMD
+   // Castcade (I11.5.2.2): the backglass picture of the player this table watches (their PuP backglass screen or B2S
+   // backglass, sent as video and written by this PC's Castcade video helper into the "pup" frame ring;
+   // castcade/CastcadePup.h). Drawn in place of m_texPUP by the VR backglass and by any primitive whose image is
+   // "backglassimage", whether or not this PC captures its own backglass. Null whenever this table shows its own
+   // backglass. [Player] CastcadeWatchPUP = 0: the stock picture (this PC's own, idle while it watches)
+   BaseTexture* m_castcadeWatchPup = nullptr;
+   bool m_castcadeWatchPupOn = true;
+   bool m_castcadeTestWatchPup = false; // CASTCADE_TEST_WATCHPUP=1: a watch reads the ring and uploads the texture with no backglass to draw it on (desktop tests)
+   void CastcadeDropWatchPup(); // back to this table's own backglass (the VR backglass gets its own sampler and layout back)
 
    bool m_capPUP;
    BaseTexture *m_texPUP = nullptr;

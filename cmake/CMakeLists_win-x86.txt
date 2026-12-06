@@ -329,8 +329,13 @@ add_executable(vpinball WIN32
    src/audio/wavread.h
 
    src/castcade/CastcadeDispatch.h
+   src/castcade/CastcadeFrameRing.cpp
+   src/castcade/CastcadeFrameRing.h
+   src/castcade/castcade_frame_ring.h
    src/castcade/CastcadeProbe.cpp
    src/castcade/CastcadeProbe.h
+   src/castcade/CastcadePup.cpp
+   src/castcade/CastcadePup.h
    src/castcade/CastcadeState.cpp
    src/castcade/CastcadeState.h
    src/castcade/CastcadeStream.cpp
@@ -639,6 +644,7 @@ target_precompile_headers(vpinball PUBLIC
 set_source_files_properties(
    src/castcade/CastcadeWire.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON
    src/castcade/CastcadeUnwind.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON
+   src/castcade/CastcadeFrameRing.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON
 )
 
 set(OPT_COMMON /Ob2 /O2 /Oi /arch:SSE2 /fp:fast /fp:except- /Ot /GF /GS- /Gy /GR- /Oy /GT /GL /w44005 /Zc:__cplusplus /std:c++20)

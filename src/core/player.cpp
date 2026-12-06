@@ -181,6 +181,11 @@ Player::Player(PinTable *const editor_table, PinTable *const live_table, const i
       char testWatchDmd[8] = {};
       m_castcadeTestWatchDmd = GetEnvironmentVariableA("CASTCADE_TEST_WATCHDMD", testWatchDmd, sizeof(testWatchDmd)) == 1 && testWatchDmd[0] == '1';
    }
+   m_castcadeWatchPupOn = m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "CastcadeWatchPUP"s, true); // Castcade: player.h
+   {
+      char testWatchPup[8] = {};
+      m_castcadeTestWatchPup = GetEnvironmentVariableA("CASTCADE_TEST_WATCHPUP", testWatchPup, sizeof(testWatchPup)) == 1 && testWatchPup[0] == '1';
+   }
    m_sharpen = m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "Sharpen"s, 0);
    m_FXAA = m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "FXAA"s, (int)Disabled);
 #ifdef ENABLE_SDL
@@ -888,6 +893,7 @@ void Player::OnClose()
 
    m_dmd = int2(0,0);
    CastcadeDropWatchDmd(); // Castcade: player.h
+   CastcadeDropWatchPup();
    if (m_texdmd)
    {
       m_pin3d.m_pd3dPrimaryDevice->DMDShader->SetTextureNull(SHADER_tex_dmd);
@@ -4414,6 +4420,19 @@ void Player::CastcadeDropWatchDmd()
    m_pin3d.m_pd3dPrimaryDevice->m_texMan.UnloadTexture(m_castcadeWatchDmd);
    delete m_castcadeWatchDmd;
    m_castcadeWatchDmd = nullptr;
+}
+
+void Player::CastcadeDropWatchPup()
+{
+   if (!m_castcadeWatchPup)
+      return;
+   if (m_pin3d.m_backGlass)
+      m_pin3d.m_backGlass->CastcadeWatchEnded(); // its own sampler back before the watched one is deleted
+   m_pin3d.m_pd3dPrimaryDevice->DMDShader->SetTextureNull(SHADER_tex_sprite);
+   m_pin3d.m_pd3dPrimaryDevice->basicShader->SetTextureNull(SHADER_tex_base_color);
+   m_pin3d.m_pd3dPrimaryDevice->m_texMan.UnloadTexture(m_castcadeWatchPup);
+   delete m_castcadeWatchPup;
+   m_castcadeWatchPup = nullptr;
 }
 
 bool Player::FinishFrame()

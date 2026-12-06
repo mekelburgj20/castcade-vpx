@@ -294,8 +294,13 @@ add_executable(vpinball WIN32
    src/audio/wavread.h
 
    src/castcade/CastcadeDispatch.h
+   src/castcade/CastcadeFrameRing.cpp
+   src/castcade/CastcadeFrameRing.h
+   src/castcade/castcade_frame_ring.h
    src/castcade/CastcadeProbe.cpp
    src/castcade/CastcadeProbe.h
+   src/castcade/CastcadePup.cpp
+   src/castcade/CastcadePup.h
    src/castcade/CastcadeState.cpp
    src/castcade/CastcadeState.h
    src/castcade/CastcadeStream.cpp
@@ -594,6 +599,7 @@ target_precompile_headers(vpinball PUBLIC
 set_source_files_properties(
    src/castcade/CastcadeWire.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON
    src/castcade/CastcadeUnwind.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON
+   src/castcade/CastcadeFrameRing.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON
 )
 
 set(OPT_COMMON /Ob2 /O2 /Oi /fp:fast /fp:except- /Ot /GF /GS- /Gy /GR- /Oy /GT /GL /w44005 /Zc:__cplusplus /std:c++20)
@@ -680,4 +686,19 @@ add_custom_command(TARGET vpinball POST_BUILD
    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/third-party/runtime-libs/windows-x64/FreeImage64.dll" "$<TARGET_FILE_DIR:vpinball>"
    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/third-party/runtime-libs/windows-x64/SciLexerVP64.dll" "$<TARGET_FILE_DIR:vpinball>"
    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/third-party/runtime-libs/windows-x64/hidapi64.dll" "$<TARGET_FILE_DIR:vpinball>"
+)
+
+# Castcade: the test producer of the pup frame ring (tools/castcade/pup-feed; match-test.ps1 -PupFeed). Not shipped:
+# it is built beside build\Release, never into it (package.ps1 copies that folder).
+add_executable(castcade-pup-feed
+   tools/castcade/pup-feed/pup_feed.cpp
+   src/castcade/CastcadeFrameRing.cpp
+)
+target_include_directories(castcade-pup-feed PRIVATE src/castcade)
+target_compile_options(castcade-pup-feed PRIVATE /std:c++20 /EHsc)
+target_link_libraries(castcade-pup-feed winmm.lib)
+set_target_properties(castcade-pup-feed PROPERTIES
+   RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/castcade-tools"
+   RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/castcade-tools-debug"
+   MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
 )

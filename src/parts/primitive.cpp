@@ -1345,9 +1345,10 @@ void Primitive::Render(const unsigned int renderMask)
    Texture * const nMap = m_ptable->GetImage(m_d.m_szNormalMap);
    BaseTexture *pin = nullptr;
    float pinAlphaTest = -1.f;
-   if (g_pplayer->m_texPUP && m_d.m_isBackGlassImage)
+   // Castcade: the watched player's backglass comes before this PC's captured one, captured or not (player.h)
+   if ((g_pplayer->m_castcadeWatchPup || g_pplayer->m_texPUP) && m_d.m_isBackGlassImage)
    {
-      pin = g_pplayer->m_texPUP;
+      pin = g_pplayer->m_castcadeWatchPup ? g_pplayer->m_castcadeWatchPup : g_pplayer->m_texPUP;
       m_rd->basicShader->SetAlphaTestValue(0.f);
    }
    else

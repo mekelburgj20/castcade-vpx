@@ -156,6 +156,22 @@ castcade repo's `vpx-hook/spike/tail-journal.py`): balls seen ending, `game_end`
 tables play on for n seconds after the scenario with no flipper pressed (and starts one game of one player only), so
 that the games end.
 
+`-PupFeed` tests the watched player's backglass (I11.5.2.2, `src/castcade/CastcadePup.h`): every match instance runs
+with `CASTCADE_TEST_WATCHPUP=1` (the ring is read and the texture uploaded with no VR backglass to draw it on) and a
+pup frame ring of its own, `Local\castcade-video-pup-cctest-pup-<x>-<pid>`, written by `castcade-pup-feed.exe` at 24
+fps, 1280x720 (the stand-in for that PC's video helper; built by `build.ps1` into `build\castcade-tools`, never into
+`build\Release`; `-PupFeedExe` names another). The script says `pup <token>` after each `hello`, as the companion does; in the `swap` scenario the first
+connection's token goes out in the same write as a command instead, before it for b (`pup <token>`, `watch ...`, the
+first watch) and after it for a (`watch ...`, `pup <token>`, the first swap): a pup line is applied whatever command
+shares its read (rule 15 picks among `play`, `watch` and `quit` only), so each first watch must draw pictures, and b's
+must be answered by exactly one state line.
+The run fails unless every watch phase that showed the other table logged `pup frames drawn N` with N above 0, each
+`pup showing` was followed by a `pup none`, and the instance's summary line counts no frame with a watched backglass
+outside a watch. `-PupGap <at s>:<length s>[:<every s>]` gives b's feed a gap without pictures (heartbeats only; again every <every> s if given): one of 3 s or
+more must end in `pup none` (`no picture for 3 s`) and a `pup showing` again when the pictures come back.
+
+    castcade-pup-feed --token <token> [--width 1280] [--height 720] [--fps 24] [--seconds 0] [--parent <pid>] [--gap <at>:<len>[:<every>]] [--quiet]
+
 Output under `C:\code\repos\castcade-vpx-deps\run\match\<yyyyMMdd-HHmmss>-<label>\`: `match.log`, `swaps.csv` (one row
 per watch phase: the milliseconds to `state watching` and to `state playing`, the four picture differences),
 `summary.json`, `control-<instance>.log` (every control line with its time), `<instance>\castcade.log`, `frames.log`,
