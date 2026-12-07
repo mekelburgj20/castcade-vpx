@@ -1140,6 +1140,13 @@ void LiveUI::OpenTweakMode()
    m_activeTweakIndex = 0;
    m_VRTweakUI_X = g_pvp->m_settings.LoadValueWithDefault(Settings::PlayerVR, "TweakUI_X"s, 450);
    m_VRTweakUI_Y = g_pvp->m_settings.LoadValueWithDefault(Settings::PlayerVR, "TweakUI_Y"s, 300);
+   if (!m_vrReflectionKnown)
+   {
+      m_vrReflectionKnown = true;
+      m_vrStartReflectionMode = (int)m_player->m_maxReflectionMode;
+      m_vrStartReflectionStrength = m_live_table->m_playfieldReflectionStrength;
+   }
+   m_vrReflectionCounter = (int)m_player->m_maxReflectionMode * 10;
    UpdateTweakPage();
 }
 
@@ -1172,6 +1179,9 @@ void LiveUI::UpdateTweakPage()
    {
       m_tweakPageOptions.push_back(BS_TweakUI_X);
       m_tweakPageOptions.push_back(BS_TweakUI_Y);
+      // The rest of Panasony's rev 2078 VR page, in his order
+      for (int i = BS_VRScale; i <= BS_FocusLock; i++)
+         m_tweakPageOptions.push_back((BackdropSetting)i);
       break;
    }
    case TP_Info:
@@ -1258,6 +1268,9 @@ void LiveUI::OnTweakModeEvent(const int keyEvent, const int keycode)
       ViewSetup &viewSetup = table->mViewSetups[table->m_BG_current_set];
       const bool isWindow = viewSetup.mMode == VLM_WINDOW;
       bool modified = true;
+#ifdef ENABLE_VR
+      RenderDevice* const vrDevice = m_player->m_pin3d.m_pd3dPrimaryDevice;
+#endif
       switch (activeTweakSetting)
       {
       // UI navigation
@@ -1383,6 +1396,54 @@ void LiveUI::OnTweakModeEvent(const int keyEvent, const int keycode)
          m_live_table->FireKeyEvent(DISPID_GameEvents_OptionEvent, 1 /* table option changed event */);
          break;
       }
+      // The rest of the VR page, with the steps and limits of Panasony's rev 2078. As in his build, no option event is fired
+#ifdef ENABLE_VR
+      case BS_VRScale:
+         // His build calls all of InitVR here; only the projection depends on the scale. Then the table is put back in front
+         // of the headset, as his build does
+         vrDevice->m_scale = clamp(vrDevice->m_scale + incSpeed * 1e-5f, VPUTOCM(0.01f) * 0.1f, 3000.f);
+         vrDevice->UpdateVRProjection();
+         vrDevice->recenterTable();
+         break;
+      case BS_VRSlope: vrDevice->m_slope = clamp(vrDevice->m_slope + incSpeed, -3000.f, 3000.f); vrDevice->updateTableMatrix(); break;
+      case BS_VROrientation: vrDevice->m_orientation = clamp(vrDevice->m_orientation + incSpeed, -3000.f, 3000.f); vrDevice->updateTableMatrix(); break;
+      case BS_VRTableX: vrDevice->m_tablex = clamp(vrDevice->m_tablex + incSpeed, -3000.f, 3000.f); vrDevice->updateTableMatrix(); break;
+      case BS_VRTableY: vrDevice->m_tabley = clamp(vrDevice->m_tabley + incSpeed, -3000.f, 3000.f); vrDevice->updateTableMatrix(); break;
+      case BS_VRTableZ: vrDevice->m_tablez = clamp(vrDevice->m_tablez + incSpeed, -3000.f, 3000.f); vrDevice->updateTableMatrix(); break;
+#else
+      case BS_VRScale: case BS_VRSlope: case BS_VROrientation: case BS_VRTableX: case BS_VRTableY: case BS_VRTableZ: modified = false; break;
+#endif
+      case BS_NudgeStrength: m_player->m_NudgeShake = clamp(m_player->m_NudgeShake + incSpeed * 1e-4f, 0.f, 1.f); break;
+      case BS_DigitalNudge: m_player->m_digitalNudge = clamp(m_player->m_digitalNudge + incSpeed, 0.f, 100.f); break;
+      case BS_VisualNudgeGainX: m_player->m_analogNudgeGainX += (int)(incSpeed * 100.f); break;
+      case BS_VisualNudgeGainY: m_player->m_analogNudgeGainY += (int)(incSpeed * 100.f); break;
+      case BS_AccelGainX: m_live_table->m_tblAccelAmp.x = max(0.f, m_live_table->m_tblAccelAmp.x + incSpeed * 0.1f); break;
+      case BS_AccelGainY: m_live_table->m_tblAccelAmp.y = max(0.f, m_live_table->m_tblAccelAmp.y + incSpeed * 0.1f); break;
+      case BS_AccelMaxX:
+         m_player->m_analogNudgeMaxX = clamp(m_player->m_analogNudgeMaxX + incSpeed, 0.f, 100.f);
+         m_live_table->m_tblAccelMax.x = (int)(m_player->m_analogNudgeMaxX * (float)JOYRANGEMX) / 100;
+         break;
+      case BS_AccelMaxY:
+         m_player->m_analogNudgeMaxY = clamp(m_player->m_analogNudgeMaxY + incSpeed, 0.f, 100.f);
+         m_live_table->m_tblAccelMax.y = (int)(m_player->m_analogNudgeMaxY * (float)JOYRANGEMX) / 100;
+         break;
+      case BS_PerformanceMode:
+         if (keyEvent != 1) // Only keydown
+            return;
+         m_live_table->m_imagesEnabled = !m_live_table->m_imagesEnabled;
+         break;
+      case BS_ReflectionMode:
+         m_vrReflectionCounter = clamp(m_vrReflectionCounter + (int)step, 0, 10 * (int)RenderProbe::REFL_DYNAMIC);
+         m_player->m_maxReflectionMode = (RenderProbe::ReflectionMode)(m_vrReflectionCounter / 10);
+         break;
+      case BS_ReflectionStrength:
+         m_live_table->m_playfieldReflectionStrength = clamp(m_live_table->m_playfieldReflectionStrength + incSpeed * 0.01f, 0.f, 1.f);
+         break;
+      case BS_FocusLock:
+         if (keyEvent != 1) // Only keydown
+            return;
+         m_player->m_focusLock = !m_player->m_focusLock;
+         break;
       default:
          if (activeTweakSetting >= BS_Custom && activeTweakSetting - BS_Custom < (int) table->m_settings.GetSettings().size())
          {
@@ -1503,12 +1564,55 @@ void LiveUI::OnTweakModeEvent(const int keyEvent, const int keycode)
          }
          else if (m_activeTweakPage == TP_VRTweakUI)
          {
+            message = "VR settings";
             if (m_tweakState[BS_TweakUI_X] == 1)
                g_pvp->m_settings.SaveValue(Settings::PlayerVR, "TweakUI_X"s, m_VRTweakUI_X);
             m_tweakState[BS_TweakUI_X] = 0;
             if (m_tweakState[BS_TweakUI_Y] == 1)
                g_pvp->m_settings.SaveValue(Settings::PlayerVR, "TweakUI_Y"s, m_VRTweakUI_Y);
             m_tweakState[BS_TweakUI_Y] = 0;
+#ifdef ENABLE_VR
+            // As Panasony's rev 2078: the table's place in the room goes to this table's ini, all of it when any part changed
+            bool placeChanged = false;
+            for (int i = BS_VRScale; i <= BS_VRTableZ; i++)
+            {
+               placeChanged |= m_tweakState[i] == 1;
+               m_tweakState[i] = 0;
+            }
+            if (placeChanged)
+            {
+               const RenderDevice* const rd = m_player->m_pin3d.m_pd3dPrimaryDevice;
+               float width;
+               m_live_table->get_Width(&width);
+               rd->SaveVRSettings(m_table->m_settings);
+               m_table->m_settings.SaveValue(Settings::PlayerVR, "ScaleRelative"s, rd->m_scale / VPUTOCM(0.01f));
+               m_table->m_settings.SaveValue(Settings::PlayerVR, "ScaleAbsolute"s, width * rd->m_scale * 100.f);
+            }
+#endif
+            // and the nudge settings to the app's ini ([Player], as the rest of VPX reads them), each only when it changed
+            bool nudgeChanged = false;
+            const auto saveIfChanged = [this, &nudgeChanged](const BackdropSetting s, const string& key, const auto value)
+            {
+               if (m_tweakState[s] == 1)
+               {
+                  g_pvp->m_settings.SaveValue(Settings::Player, key, value);
+                  nudgeChanged = true;
+               }
+               m_tweakState[s] = 0;
+            };
+            saveIfChanged(BS_NudgeStrength, "NudgeStrength"s, m_player->m_NudgeShake);
+            saveIfChanged(BS_DigitalNudge, "DigitalNudge"s, m_player->m_digitalNudge);
+            saveIfChanged(BS_VisualNudgeGainX, "AnalogNudgeGainX"s, m_player->m_analogNudgeGainX);
+            saveIfChanged(BS_VisualNudgeGainY, "AnalogNudgeGainY"s, m_player->m_analogNudgeGainY);
+            saveIfChanged(BS_AccelGainX, "PBWAccelGainX"s, (int)roundf(m_live_table->m_tblAccelAmp.x * 100.f));
+            saveIfChanged(BS_AccelGainY, "PBWAccelGainY"s, (int)roundf(m_live_table->m_tblAccelAmp.y * 100.f));
+            saveIfChanged(BS_AccelMaxX, "PBWAccelMaxX"s, (int)(((int64_t)m_live_table->m_tblAccelMax.x * 100) / JOYRANGEMX));
+            saveIfChanged(BS_AccelMaxY, "PBWAccelMaxY"s, (int)(((int64_t)m_live_table->m_tblAccelMax.y * 100) / JOYRANGEMX));
+            // Castcade: written now, so a VPX that is closed by Castcade (not by its own quit) keeps them. Panasony's build
+            // leaves them to the save of the app's ini when VPX quits
+            if (nudgeChanged)
+               g_pvp->m_settings.Save();
+            // Performance Mode, the reflection mode and strength, and Focus Lock are for this game only, as in his build
          }
          if (m_table->m_szFileName.empty() || !FileExists(m_table->m_szFileName))
          {
@@ -1561,6 +1665,33 @@ void LiveUI::OnTweakModeEvent(const int keyEvent, const int keycode)
             PushNotification("Table options reset to default values"s, 5000);
             m_VRTweakUI_X = g_pvp->m_settings.LoadValueWithDefault(Settings::PlayerVR, "TweakUI_X"s, 450);
             m_VRTweakUI_Y = g_pvp->m_settings.LoadValueWithDefault(Settings::PlayerVR, "TweakUI_Y"s, 300);
+            // The rest of the page back to the saved values, as Panasony's rev 2078 does. His build reads them from the app's ini
+            // with 0 for a missing one; this reads them as the game started does, from the table's ini over the app's, with
+            // the same defaults
+            const Settings& settings = m_table->m_settings;
+#ifdef ENABLE_VR
+            RenderDevice* const rd = m_player->m_pin3d.m_pd3dPrimaryDevice;
+            rd->m_scale = rd->LoadVRScale(settings);
+            rd->UpdateVRProjection();
+            rd->LoadVRPosition(settings);
+#endif
+            m_player->m_NudgeShake = settings.LoadValueWithDefault(Settings::Player, "NudgeStrength"s, 2e-2f);
+            m_player->m_digitalNudge = settings.LoadValueWithDefault(Settings::Player, "DigitalNudge"s, 0.f);
+            m_player->m_analogNudgeGainX = settings.LoadValueWithDefault(Settings::Player, "AnalogNudgeGainX"s, 100);
+            m_player->m_analogNudgeGainY = settings.LoadValueWithDefault(Settings::Player, "AnalogNudgeGainY"s, 100);
+            m_live_table->m_tblAccelAmp.x = dequantizeUnsignedPercentNoClamp(settings.LoadValueWithDefault(Settings::Player, "PBWAccelGainX"s, 150));
+            m_live_table->m_tblAccelAmp.y = dequantizeUnsignedPercentNoClamp(settings.LoadValueWithDefault(Settings::Player, "PBWAccelGainY"s, 150));
+            m_player->m_analogNudgeMaxX = (float)settings.LoadValueWithDefault(Settings::Player, "PBWAccelMaxX"s, 100);
+            m_player->m_analogNudgeMaxY = (float)settings.LoadValueWithDefault(Settings::Player, "PBWAccelMaxY"s, 100);
+            m_live_table->m_tblAccelMax.x = (int)(m_player->m_analogNudgeMaxX * (float)JOYRANGEMX) / 100;
+            m_live_table->m_tblAccelMax.y = (int)(m_player->m_analogNudgeMaxY * (float)JOYRANGEMX) / 100;
+            m_live_table->m_imagesEnabled = true;
+            m_player->m_maxReflectionMode = (RenderProbe::ReflectionMode)m_vrStartReflectionMode;
+            m_vrReflectionCounter = m_vrStartReflectionMode * 10;
+            m_live_table->m_playfieldReflectionStrength = m_vrStartReflectionStrength;
+            m_player->m_focusLock = settings.LoadValueWithDefault(Settings::PlayerVR, "FocusLock"s, false);
+            for (int i = BS_TweakUI_X; i <= BS_FocusLock; i++)
+               m_tweakState[i] = 0;
          }
          else if (m_activeTweakPage == TP_PointOfView)
          {
@@ -1814,6 +1945,26 @@ void LiveUI::UpdateTweakModeUI()
 
          case BS_TweakUI_X: CM_ROW(setting, "TweakUI_X: ", "%d", m_VRTweakUI_X, ""); break;
          case BS_TweakUI_Y: CM_ROW(setting, "TweakUI_Y: ", "%d", m_VRTweakUI_Y, ""); break;
+#ifdef ENABLE_VR
+         case BS_VRScale: CM_ROW(setting, "Scale: ", "%.2f", m_player->m_pin3d.m_pd3dPrimaryDevice->m_scale / VPUTOCM(0.01f), ""); break;
+         case BS_VRSlope: CM_ROW(setting, "Slope: ", "%.1f", m_player->m_pin3d.m_pd3dPrimaryDevice->m_slope, ""); break;
+         case BS_VROrientation: CM_ROW(setting, "Orientation: ", "%.1f", m_player->m_pin3d.m_pd3dPrimaryDevice->m_orientation, ""); break;
+         case BS_VRTableX: CM_ROW(setting, "Table X: ", "%.1f", m_player->m_pin3d.m_pd3dPrimaryDevice->m_tablex, ""); break;
+         case BS_VRTableY: CM_ROW(setting, "Table Y: ", "%.1f", m_player->m_pin3d.m_pd3dPrimaryDevice->m_tabley, ""); break;
+         case BS_VRTableZ: CM_ROW(setting, "Table Z: ", "%.1f", m_player->m_pin3d.m_pd3dPrimaryDevice->m_tablez, ""); break;
+#endif
+         case BS_NudgeStrength: CM_ROW(setting, "VisualNudgeStrength: ", "%.4f", m_player->m_NudgeShake, ""); break;
+         case BS_DigitalNudge: CM_ROW(setting, "DigitalNudge: ", "%.2f", m_player->m_digitalNudge, ""); break;
+         case BS_VisualNudgeGainX: CM_ROW(setting, "VisualAnalogNudgeGain X: ", "%d", m_player->m_analogNudgeGainX, ""); break;
+         case BS_VisualNudgeGainY: CM_ROW(setting, "VisualAnalogNudgeGain Y: ", "%d", m_player->m_analogNudgeGainY, ""); break;
+         case BS_AccelGainX: CM_ROW(setting, "AnalogNudge X-Gain: ", "%.1f", 100.f * m_live_table->m_tblAccelAmp.x, "%"); break;
+         case BS_AccelGainY: CM_ROW(setting, "AnalogNudge Y-Gain: ", "%.1f", 100.f * m_live_table->m_tblAccelAmp.y, "%"); break;
+         case BS_AccelMaxX: CM_ROW(setting, "AnalogNudge X-Max: ", "%.1f", m_player->m_analogNudgeMaxX, ""); break;
+         case BS_AccelMaxY: CM_ROW(setting, "AnalogNudge Y-Max: ", "%.1f", m_player->m_analogNudgeMaxY, ""); break;
+         case BS_PerformanceMode: CM_ROW(setting, "Performance Mode: ", "%s", m_live_table->m_imagesEnabled ? "Off" : "On", ""); break;
+         case BS_ReflectionMode: CM_ROW(setting, "ReflectionMode: ", "%d", (int)m_player->m_maxReflectionMode, ""); break;
+         case BS_ReflectionStrength: CM_ROW(setting, "ReflectionStrength: ", "%.1f", 100.f * m_live_table->m_playfieldReflectionStrength, "%"); break;
+         case BS_FocusLock: CM_ROW(setting, "Focus Lock: ", "%s", m_player->m_focusLock ? "On" : "Off", ""); break;
          }
          if (highlight)
             ImGui::PopStyleColor();

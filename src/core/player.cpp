@@ -175,7 +175,15 @@ Player::Player(PinTable *const editor_table, PinTable *const live_table, const i
    m_maxPrerenderedFrames = useVR ? 0 : m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "MaxPrerenderedFrames"s, 0);
 
    m_NudgeShake = m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "NudgeStrength"s, 2e-2f);
-   m_castcadeVRNudgeShake = m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "CastcadeVRNudgeShake"s, false); // Castcade: player.h
+   m_castcadeVRNudgeShake = m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "CastcadeVRNudgeShake"s, true); // Castcade: player.h
+   // Panasony's rev 2078: the nudge settings his F12 VR page shows and changes (player.h)
+   m_digitalNudge = m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "DigitalNudge"s, 0.f);
+   m_analogNudgeGainX = m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "AnalogNudgeGainX"s, 100);
+   m_analogNudgeGainY = m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "AnalogNudgeGainY"s, 100);
+   m_analogNudgeMaxX = (float)m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "PBWAccelMaxX"s, 100);
+   m_analogNudgeMaxY = (float)m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "PBWAccelMaxY"s, 100);
+   // Castcade: Focus Lock as the F12 page leaves it, from the ini too ([PlayerVR] FocusLock; Panasony's build starts it off)
+   m_focusLock = m_ptable->m_settings.LoadValueWithDefault(Settings::PlayerVR, "FocusLock"s, false);
    m_castcadeWatchDmdOn = m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "CastcadeWatchDMD"s, true); // Castcade: player.h
    {
       char testWatchDmd[8] = {};
@@ -3114,8 +3122,9 @@ void Player::UpdatePhysics()
       m_tableVelDelta = m_tableVel - m_tableVelOld;
       m_tableVelOld = m_tableVel;
 
-      int m_AnalogNudgGainX = m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "AnalogNudgeGainX"s, 100);
-      int m_AnalogNudgGainY = m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "AnalogNudgeGainY"s, 100);
+      // Panasony's rev 2078 reads the gains once (Player::Player) and changes them on the F12 VR page
+      const int m_AnalogNudgGainX = m_analogNudgeGainX;
+      const int m_AnalogNudgGainY = m_analogNudgeGainY;
 
       // apply the external accelerometer-based nudge velocity input (which is
       // a separate input from the traditional acceleration input)
@@ -4594,8 +4603,9 @@ bool Player::FinishFrame()
       EndDialog( g_pvp->GetHwnd(), ID_DEBUGWINDOW );
    }
 
-   // Try to bring PinMAME window back on top
-   if (m_overall_frames < 10)
+   // Try to bring PinMAME window back on top. Not in VR: Panasony's rev 2078 dropped it there (the DMD window on top of the
+   // player can take the keyboard, and with it F12, from a headset that cannot see the desktop)
+   if (m_overall_frames < 10 && m_stereo3D != STEREO_VR)
    {
       const HWND hVPMWnd = FindWindow("MAME", nullptr);
       if (hVPMWnd != nullptr)
@@ -4607,6 +4617,16 @@ bool Player::FinishFrame()
             ::BringWindowToTop(hVPMWnd);
          }
       }
+   }
+
+   // Panasony's rev 2078: in VR the player window takes the foreground back for its first 240 frames, and every frame while
+   // the F12 page's "Focus Lock" is on. The keyboard (DirectInput, foreground only) and so F12 reach only the foreground
+   // window. His build finds the window by its title; the player's own window is used here, so a second VPX is never taken
+   if (m_stereo3D == STEREO_VR && (m_overall_frames < 240 || m_focusLock))
+   {
+      const HWND hPlayer = GetHwnd();
+      if (hPlayer != nullptr && ::IsWindowVisible(hPlayer) && ::GetForegroundWindow() != hPlayer)
+         ::SetForegroundWindow(hPlayer);
    }
 
    return false;

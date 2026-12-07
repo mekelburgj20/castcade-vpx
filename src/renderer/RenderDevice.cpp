@@ -670,16 +670,7 @@ void RenderDevice::CreateDevice(int& refreshrate, VideoSyncMode& syncMode, UINT 
    m_scale = 1.0f; // Scale factor from scene (in VP units) to VR view (in meters)
    if (m_stereo3D == STEREO_VR)
    {
-      if (g_pplayer->m_ptable->m_settings.LoadValueWithDefault(Settings::PlayerVR, "ScaleToFixedWidth"s, false))
-      {
-         float width;
-         g_pplayer->m_ptable->get_Width(&width);
-         m_scale = g_pplayer->m_ptable->m_settings.LoadValueWithDefault(Settings::PlayerVR, "ScaleAbsolute"s, 55.0f) * 0.01f / width;
-      }
-      else
-         m_scale = VPUTOCM(0.01f) * g_pplayer->m_ptable->m_settings.LoadValueWithDefault(Settings::PlayerVR, "ScaleRelative"s, 1.0f);
-      if (m_scale < VPUTOCM(0.01f))
-         m_scale = VPUTOCM(0.01f); // Scale factor for VPUnits to Meters
+      m_scale = LoadVRScale(g_pplayer->m_ptable->m_settings);
       // Initialize VR, this will also override the render buffer size (m_width, m_height) to account for HMD render size and render the 2 eyes simultaneously
       InitVR();
    }
@@ -2100,6 +2091,51 @@ void RenderDevice::InitVR() {
    }
 #endif
 
+   UpdateVRProjection();
+
+   if (vr::k_unMaxTrackedDeviceCount > 0) {
+      m_rTrackedDevicePose = new vr::TrackedDevicePose_t[vr::k_unMaxTrackedDeviceCount];
+   }
+   else {
+      std::runtime_error noDevicesFound("No Tracking devices found");
+      throw(noDevicesFound);
+   }
+
+   LoadVRPosition(g_pplayer->m_ptable->m_settings);
+}
+
+// The VR scale as the settings give it (scale factor from scene in VP units to VR view in meters)
+float RenderDevice::LoadVRScale(const Settings& settings) const
+{
+   float scale;
+   if (settings.LoadValueWithDefault(Settings::PlayerVR, "ScaleToFixedWidth"s, false))
+   {
+      float width;
+      g_pplayer->m_ptable->get_Width(&width);
+      scale = settings.LoadValueWithDefault(Settings::PlayerVR, "ScaleAbsolute"s, 55.0f) * 0.01f / width;
+   }
+   else
+      scale = VPUTOCM(0.01f) * settings.LoadValueWithDefault(Settings::PlayerVR, "ScaleRelative"s, 1.0f);
+   if (scale < VPUTOCM(0.01f))
+      scale = VPUTOCM(0.01f); // Scale factor for VPUnits to Meters
+   return scale;
+}
+
+// The table's place in the room as the settings give it
+void RenderDevice::LoadVRPosition(const Settings& settings)
+{
+   m_slope = settings.LoadValueWithDefault(Settings::PlayerVR, "Slope"s, 6.5f);
+   m_orientation = settings.LoadValueWithDefault(Settings::PlayerVR, "Orientation"s, 0.0f);
+   m_tablex = settings.LoadValueWithDefault(Settings::PlayerVR, "TableX"s, 0.0f);
+   m_tabley = settings.LoadValueWithDefault(Settings::PlayerVR, "TableY"s, 0.0f);
+   m_tablez = settings.LoadValueWithDefault(Settings::PlayerVR, "TableZ"s, 80.0f);
+   updateTableMatrix();
+}
+
+// The eyes' projections from m_scale: InitVR, and the F12 menu's VR page when it changes the scale (Panasony's rev 2078 calls
+// all of InitVR there, which also reads the table position back from the settings and allocates the poses again)
+void RenderDevice::UpdateVRProjection()
+{
    // Move from VP units to meters, and also apply user scene scaling if any
    Matrix3D sceneScale = Matrix3D::MatrixScale(m_scale);
 
@@ -2174,22 +2210,6 @@ void RenderDevice::InitVR() {
 
       m_vrMatProj[1] = coords * sceneScale * matEye2Head * matProjection;
    }
-
-   if (vr::k_unMaxTrackedDeviceCount > 0) {
-      m_rTrackedDevicePose = new vr::TrackedDevicePose_t[vr::k_unMaxTrackedDeviceCount];
-   }
-   else {
-      std::runtime_error noDevicesFound("No Tracking devices found");
-      throw(noDevicesFound);
-   }
-
-   m_slope = g_pplayer->m_ptable->m_settings.LoadValueWithDefault(Settings::PlayerVR, "Slope"s, 6.5f);
-   m_orientation = g_pplayer->m_ptable->m_settings.LoadValueWithDefault(Settings::PlayerVR, "Orientation"s, 0.0f);
-   m_tablex = g_pplayer->m_ptable->m_settings.LoadValueWithDefault(Settings::PlayerVR, "TableX"s, 0.0f);
-   m_tabley = g_pplayer->m_ptable->m_settings.LoadValueWithDefault(Settings::PlayerVR, "TableY"s, 0.0f);
-   m_tablez = g_pplayer->m_ptable->m_settings.LoadValueWithDefault(Settings::PlayerVR, "TableZ"s, 80.0f);
-
-   updateTableMatrix();
 }
 
 void RenderDevice::UpdateVRPosition(ModelViewProj& mvp)

@@ -52,7 +52,12 @@ private:
       // Point of View
       BS_ViewMode, BS_LookAt, BS_FOV, BS_Layback, BS_ViewHOfs, BS_ViewVOfs, BS_XYZScale, BS_XScale, BS_YScale, BS_ZScale, BS_XOffset, BS_YOffset, BS_ZOffset, BS_WndTopZOfs, BS_WndBottomZOfs,
       // Table tweaks & Custom table defined options (must be the last of this enum)
-      BS_MusicVolume, BS_SoundVolume, BS_DayNight, BS_Difficulty, BS_Tonemapper, BS_TweakUI_X, BS_TweakUI_Y, BS_Custom
+      BS_MusicVolume, BS_SoundVolume, BS_DayNight, BS_Difficulty, BS_Tonemapper, BS_TweakUI_X, BS_TweakUI_Y,
+      // VR page, the rest of Panasony's 10.8.0 rev 2078 "VR TweakUI" page: table place, nudge, performance and focus
+      BS_VRScale, BS_VRSlope, BS_VROrientation, BS_VRTableX, BS_VRTableY, BS_VRTableZ, BS_NudgeStrength, BS_DigitalNudge,
+      BS_VisualNudgeGainX, BS_VisualNudgeGainY, BS_AccelGainX, BS_AccelGainY, BS_AccelMaxX, BS_AccelMaxY,
+      BS_PerformanceMode, BS_ReflectionMode, BS_ReflectionStrength, BS_FocusLock,
+      BS_Custom
    };
    TweakPage m_activeTweakPage = TP_PointOfView;
    U32 m_lastTweakKeyDown = 0;
@@ -61,6 +66,11 @@ private:
    vector<BackdropSetting> m_tweakPageOptions;
    bool m_tweakMode = false;
    float m_tweakScroll = 0.f;
+   // VR page: the reflection settings as the first opening of the F12 menu found them, for the page's reset (Panasony's rev 2078)
+   bool m_vrReflectionKnown = false;
+   int m_vrStartReflectionMode = 0;
+   int m_vrReflectionCounter = 0; // the reflection mode x 10: the flippers step it by 1, so a mode takes 10 steps
+   float m_vrStartReflectionStrength = 0.f;
    void UpdateTweakPage();
    void UpdateTweakModeUI();
 

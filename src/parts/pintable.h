@@ -789,6 +789,10 @@ public:
 
    float m_playfieldReflectionStrength; // default (implicit) playfield reflection strength (0 to disable playfield reflection)
 
+   // Panasony's rev 2078: the F12 VR page's "Performance Mode" turns this off, and GetImage then gives no texture to any part.
+   // Only the copy of the table being played changes; it is not saved
+   bool m_imagesEnabled = true;
+
    float m_ballPlayfieldReflectionStrength;
    bool m_enableAO;
    bool m_enableSSR;

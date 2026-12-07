@@ -522,8 +522,8 @@ struct StateAccess
    }
 
    // The non-legacy branch of the nudge shake in Player::UpdatePhysics, with this player's own strength and
-   // gains; a watcher skips that code, it runs no physics
-   static void ApplyNudge(Player* const player, const float dispX, const float dispY, const float nudgeX, const float nudgeY, const int gainX, const int gainY)
+   // gains (as the F12 VR page leaves them); a watcher skips that code, it runs no physics
+   static void ApplyNudge(Player* const player, const float dispX, const float dispY, const float nudgeX, const float nudgeY)
    {
       if (player->m_NudgeShake <= 0.0f)
          return;
@@ -534,7 +534,7 @@ struct StateAccess
          if (rd == nullptr)
             return;
          if (nudgeX != 0 || nudgeY != 0)
-            rd->updateTableMatrix(player->m_NudgeShake * gainX * nudgeX, player->m_NudgeShake * -gainY * nudgeY, 0);
+            rd->updateTableMatrix(player->m_NudgeShake * player->m_analogNudgeGainX * nudgeX, player->m_NudgeShake * -player->m_analogNudgeGainY * nudgeY, 0);
          else
             rd->updateTableMatrix(player->m_NudgeShake * dispX * 100, -player->m_NudgeShake * dispY * 100, 0);
          return;
@@ -1150,10 +1150,8 @@ unsigned int StateAccess::EndWatch(Player* const player, OwnPlayer& own)
             b.ball->m_visible = b.visible;
       own.hidden = false;
       // The screen offset of the watched player's nudges, back to this table's own
-      const int gainX = player->m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "AnalogNudgeGainX"s, 100);
-      const int gainY = player->m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "AnalogNudgeGainY"s, 100);
       ApplyNudge(player, player->m_tableDisplacement.x, player->m_tableDisplacement.y, (float)player->m_curAccel[0].x * (float)(2.0 / JOYRANGE),
-         (float)player->m_curAccel[0].y * (float)(2.0 / JOYRANGE), gainX, gainY);
+         (float)player->m_curAccel[0].y * (float)(2.0 / JOYRANGE));
    }
    const auto live = [player](Ball* const b) { return b && std::find(player->m_vball.begin(), player->m_vball.end(), b) != player->m_vball.end(); };
    player->m_pactiveball = live(own.active) ? own.active : nullptr;
@@ -1803,7 +1801,6 @@ struct StateApplier::Impl
    float maxStep = 0.f;
    uint32_t localCounts[PC_Count] = {};
    bool countsKnown = false;
-   int gainX = 100, gainY = 100;
    bool mismatchLogged = false;
 
    explicit Impl(Player* const p) : player(p) { }
@@ -1885,10 +1882,8 @@ void StateApplier::Apply(const StateSnapshot& a, const StateSnapshot& b, float t
       return;
    if (!m.countsKnown)
    {
-      // The editables of a table being played do not change, and the settings are read once like Player does
+      // The editables of a table being played do not change
       StateAccess::CountParts(m.player->m_ptable, m.localCounts);
-      m.gainX = m.player->m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "AnalogNudgeGainX"s, 100);
-      m.gainY = m.player->m_ptable->m_settings.LoadValueWithDefault(Settings::Player, "AnalogNudgeGainY"s, 100);
       m.countsKnown = true;
    }
    // A snapshot of another table (or a corrupt one) is dropped whole, never half applied
@@ -1909,7 +1904,7 @@ void StateApplier::Apply(const StateSnapshot& a, const StateSnapshot& b, float t
    m.maxStep = 0.f;
    StateAccess::ApplyParts(m.player, a, b, t);
    StateAccess::ApplyNudge(m.player, Lerp(a.nudge[0], b.nudge[0], t), Lerp(a.nudge[1], b.nudge[1], t), Lerp(a.nudge[2], b.nudge[2], t),
-      Lerp(a.nudge[3], b.nudge[3], t), m.gainX, m.gainY);
+      Lerp(a.nudge[3], b.nudge[3], t));
    m.ApplyBalls(a, b, t);
 }
 
