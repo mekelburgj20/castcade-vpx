@@ -56,9 +56,10 @@ STDMETHODIMP ScriptGlobalTable::EndModal()
 
 STDMETHODIMP ScriptGlobalTable::Nudge(float Angle, float Force)
 {
-   float m_Force = g_pvp->m_settings.LoadValueWithDefault(Settings::Player, "DigitalNudge"s, Force);
-   if (m_Force != 0)
-      Force = m_Force; 
+   // [Player] DigitalNudge, when not 0, is the force of every scripted nudge. Panasony's rev 2078 reads it once (Player::Player)
+   // and changes it on the F12 VR page
+   if (g_pplayer && g_pplayer->m_digitalNudge != 0.f)
+      Force = g_pplayer->m_digitalNudge;
    if (g_pplayer && (!g_pplayer->m_legacyNudge || g_pplayer->m_legacyNudgeTime == 0))
    {
       const float a  = ANGTORAD(Angle);
@@ -7061,7 +7062,7 @@ Light *PinTable::GetLight(const string &szName) const
 
 Texture* PinTable::GetImage(const string &szName) const
 {
-   if (szName.empty())
+   if (szName.empty() || !m_imagesEnabled)
       return nullptr;
 
    // during playback, we use the hashtable for lookup

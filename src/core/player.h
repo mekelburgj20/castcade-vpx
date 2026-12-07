@@ -525,11 +525,18 @@ private:
    HitKD m_hitoctree_dynamic; // should be generated from scratch each time something changes
 #endif
 
-   float m_NudgeShake; // whether to shake the screen during nudges and how much
-   // Castcade: Panasony's nudge shake for VR (the table moved in the room by updateTableMatrix every physics step).
-   // Off unless [Player] CastcadeVRNudgeShake = 1: off, a headset gets what the official 10.8.0 does (SetScreenOffset),
-   // so an ini made for the official build (NudgeStrength 0.02, gains 100) does not make the table swim
+public:
+   // Panasony's nudge settings, as his 10.8.0 rev 2078 build has them: read once here (Player::Player), changed live on the
+   // F12 menu's VR page (LiveUI, "VR TweakUI") and saved from there to [Player] with the Start key
+   float m_NudgeShake; // [Player] NudgeStrength, "VisualNudgeStrength" on the F12 page: how much the view moves on a nudge
+   // Castcade: [Player] CastcadeVRNudgeShake = 0 puts a headset back to the official 10.8.0 (SetScreenOffset only). On by
+   // default, which is Panasony's build: in VR his nudge moves the table in the room (updateTableMatrix)
    bool m_castcadeVRNudgeShake;
+   float m_digitalNudge; // [Player] DigitalNudge: when not 0, the force of every scripted Nudge (ScriptGlobalTable::Nudge)
+   int m_analogNudgeGainX, m_analogNudgeGainY; // [Player] AnalogNudgeGainX / Y: the visual gain of an analog nudge in VR
+   float m_analogNudgeMaxX, m_analogNudgeMaxY; // [Player] PBWAccelMaxX / Y in percent, as the F12 page shows them
+   bool m_focusLock = false; // F12 "Focus Lock": in VR the player window takes the foreground back every frame
+private:
 
    HitPlane m_hitPlayfield; // HitPlanes cannot be part of octree (infinite size)
    HitPlane m_hitTopGlass;

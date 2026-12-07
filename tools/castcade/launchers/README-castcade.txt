@@ -13,12 +13,19 @@ behaves like that build, except for two crashes of 10.8.0 that it does not have:
 editor view (the "x" at the right of the menu bar) while its game runs is ignored, and a table script
 that sets MusicVolume before any music plays no longer ends VPX.
 
-One thing of Panasony's build is off here unless you turn it on: in the headset, his build moves the whole
-table in the room when you nudge (and, with an analog nudge device, all the time, by NudgeStrength times
-AnalogNudgeGainX / Y). With the settings of an official VPX install that makes the table swim and look
-doubled. This build shows a nudge in the headset as the official 10.8.0 does. If your VPinballX.ini is
-tuned for Panasony's build and you want his movement back, add this line under [Player] in it:
-    CastcadeVRNudgeShake = 1
+Panasony's nudge in the headset is on, as in his build: a nudge moves the whole table in the room (and,
+with an analog nudge device, all the time, by NudgeStrength times AnalogNudgeGainX / Y). His F12 menu is
+here too: in VR its "VR TweakUI" page has, below TweakUI_X / Y, the table's Scale, Slope, Orientation and
+X / Y / Z, VisualNudgeStrength, DigitalNudge, VisualAnalogNudgeGain X / Y, AnalogNudge X / Y Gain and Max,
+Performance Mode, ReflectionMode, ReflectionStrength and Focus Lock. Flippers change the line, Start saves
+the page (the table's place to the table's ini, the nudge lines to VPinballX.ini) and the plunger key
+resets it. In VR, as in his build, VPX takes the foreground (the keyboard, so F12) back for its first 240
+frames, and all the time while Focus Lock is on; to start every game with Focus Lock on, add
+    FocusLock = 1
+under [PlayerVR]. With the nudge settings of an official VPX install his nudge can make the table swim
+and look doubled; to show a nudge in the headset as the official 10.8.0 does, add this line under
+[Player] in VPinballX.ini:
+    CastcadeVRNudgeShake = 0
 
 The DMD while you watch another player: if your VPX shows a DMD window in the headset
 (CaptureExternalDMD = 1 in VPinballX.ini, with a Virtual DMD or PinUP DMD window open), VPX 10.8.0 shows

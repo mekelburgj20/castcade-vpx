@@ -191,6 +191,9 @@ public:
    void SaveVRSettings(Settings& settings) const;
 #ifdef ENABLE_VR
    void InitVR();
+   float LoadVRScale(const Settings& settings) const;
+   void LoadVRPosition(const Settings& settings);
+   void UpdateVRProjection();
    bool IsVRReady() const { return m_pHMD != nullptr; }
    void UpdateVRPosition(ModelViewProj& mvp);
    void tableUp();
@@ -207,10 +210,11 @@ public:
    static void turnVROff();
 
    float m_scale = 1.0f;
+   // Public for the F12 menu's VR page (LiveUI), which changes them live as Panasony's rev 2078 does
+   float m_slope, m_orientation, m_tablex, m_tabley, m_tablez;
 
 private:
    static vr::IVRSystem* m_pHMD;
-   float m_slope, m_orientation, m_tablex, m_tabley, m_tablez;
    vr::TrackedDevicePose_t m_hmdPosition;
    Matrix3D m_vrMatProj[2];
    Matrix3D m_tableWorld;
